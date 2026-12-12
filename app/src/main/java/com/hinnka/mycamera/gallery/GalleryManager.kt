@@ -2243,7 +2243,22 @@ object GalleryManager {
                 val outputGainmapResult = hdrOutput?.gainmapResult ?: gainmapResult
 
                 val videoFile = File(getPhotoDir(context, id), VIDEO_FILE)
-                val isLivePhoto = videoFile.exists()
+                // preparePhoto creates a 0-byte placeholder video.mp4 when Live
+                // Photo is enabled; the recorder copy may still be in flight.
+                // Wait briefly for content so the export does not synthesize a
+                // Motion Photo with an empty video.
+                var isLivePhoto = videoFile.exists()
+                if (isLivePhoto && videoFile.length() == 0L) {
+                    val deadline = SystemClock.elapsedRealtime() + 8_000L
+                    while (SystemClock.elapsedRealtime() < deadline) {
+                        delay(100)
+                        if (videoFile.length() > 0L) break
+                    }
+                    isLivePhoto = videoFile.length() > 0L
+                    if (!isLivePhoto) {
+                        PLog.w(TAG, "Live Photo video never became available for export: $id")
+                    }
+                }
 
                 // 保存到指定目录
                 val date = metadata.dateTaken ?: System.currentTimeMillis()

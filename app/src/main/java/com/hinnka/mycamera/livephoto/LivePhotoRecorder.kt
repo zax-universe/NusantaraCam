@@ -261,18 +261,28 @@ class LivePhotoRecorder(
                     }
                     if (!isCurrentRecording()) return@withLock
 
-                    // 如果上下文发生了变化（比如 App 重入）或者分辨率发生了变化（旋转），必须释放旧编码器并重新创建
+                    // 如果上下文发生了变化（比如 App 重入）或者分辨率发生了变化（旋转），必须释放旧编码器并重新创建。
+                    // A pending capture still needs the CURRENT encoder and its ring
+                    // buffer: resetSamples() clears both, so rotation mid-capture
+                    // would fail the export ("encoder changed during capture").
+                    // Defer the re-init until the capture has been exported; the
+                    // old-sized surface still renders new-size textures fine.
                     if (videoEncoder != null && (
                                 (lastSharedContext != EGL14.EGL_NO_CONTEXT && lastSharedContext != sharedContext) ||
                                         (lastWidth != width || lastHeight != height)
                                 )
                     ) {
-                        PLog.w(TAG, "Shared EGL Context or dimensions changed, forcing encoder re-init.")
-                        releaseHardwareLocked()
-                        synchronized(samplesLock) {
-                            if (!isRunning || recording !== encodedThroughUs) return@withLock
-                            resetSamples()
-                            recording = encodedThroughUs
+                        val hasPendingCaptures = synchronized(samplesLock) { pendingCaptures.isNotEmpty() }
+                        if (hasPendingCaptures) {
+                            PLog.d(TAG, "Deferring Live Photo encoder re-init while a capture is pending")
+                        } else {
+                            PLog.w(TAG, "Shared EGL Context or dimensions changed, forcing encoder re-init.")
+                            releaseHardwareLocked()
+                            synchronized(samplesLock) {
+                                if (!isRunning || recording !== encodedThroughUs) return@withLock
+                                resetSamples()
+                                recording = encodedThroughUs
+                            }
                         }
                     }
 
