@@ -9089,6 +9089,9 @@ class Camera2Controller(private val context: Context) {
     }
 
     private fun finishLiveFlashPulse(evCompSteps: Int) {
+        // NOTE: liveFlashPulseCapture must NOT be cleared here — the still
+        // capture builder consumes it later (the still pipeline can start
+        // after this cleanup when the photo pipeline is slow).
         if (isLiveFlashPulseTorch) {
             submitLiveFlashPulseRequest(torchOn = false, triggerAf = false, evCompSteps = 0)
             if (evCompSteps != 0 && isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION.name)) {
@@ -9123,7 +9126,6 @@ class Camera2Controller(private val context: Context) {
             onLiveFlashScreenOverlay?.invoke(false, isLiveFlashPulseWarm)
         }
         isLiveFlashPulseActive = false
-        liveFlashPulseCapture = null
         liveFlashPulseRunnables.clear()
         PLog.d(TAG, "Live flash pulse sequence finished")
     }

@@ -1868,6 +1868,16 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                             (photo.rawZslAnchorTimestampNs ?: primaryFrame.image.timestamp) / 1_000L,
                         ) { file, timestamp ->
                             deferred.complete(if (file.name == "error") null else file to timestamp)
+                            if (file.name == "error") {
+                                PLog.w(TAG, "Live Photo clip export failed for capture ${photo.id}")
+                                viewModelScope.launch(Dispatchers.Main.immediate) {
+                                    Toast.makeText(
+                                        getApplication(),
+                                        R.string.camera_live_photo_export_failed,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
                         }
                     }
                 }

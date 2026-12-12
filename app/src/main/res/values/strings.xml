@@ -29,6 +29,7 @@
     <string name="capture_mode_professional">Pro</string>
     <string name="capture_mode_photo">Photo</string>
     <string name="camera_live_photo_recorder_not_ready">Live Photo is still starting. This shot was saved as a photo.</string>
+    <string name="camera_live_photo_export_failed">Live Photo clip failed to export. This shot was saved as a photo.</string>
     <string name="settings_live_flash_blink">Live photo flash blink</string>
     <string name="settings_live_flash_blink_description">Torch pulse choreography when capturing a live photo with flash.</string>
     <string name="settings_live_flash_blink_1x">1x blink</string>

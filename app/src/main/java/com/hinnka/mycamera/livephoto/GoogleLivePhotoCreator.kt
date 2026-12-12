@@ -126,7 +126,8 @@ class GoogleLivePhotoCreator : LivePhotoCreator {
                                     <Container:Item
                                         Item:Mime="video/mp4"
                                         Item:Semantic="MotionPhoto"
-                                        Item:Length="$videoLength"/>
+                                        Item:Length="$videoLength"
+                                        Item:Padding="0"/>
                                 </rdf:li>
                             </rdf:Seq>
                         </Container:Directory>
