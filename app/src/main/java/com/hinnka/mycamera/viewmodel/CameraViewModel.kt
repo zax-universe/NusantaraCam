@@ -1871,11 +1871,11 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                             if (file.name == "error") {
                                 PLog.w(TAG, "Live Photo clip export failed for capture ${photo.id}")
                                 viewModelScope.launch(Dispatchers.Main.immediate) {
-                                    Toast.makeText(
-                                        getApplication(),
+                                    val reason = livePhotoRecorder.lastExportError
+                                    val text = getApplication<Application>().getString(
                                         R.string.camera_live_photo_export_failed,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    ) + (reason?.let { "\n$it" } ?: "")
+                                    Toast.makeText(getApplication(), text, Toast.LENGTH_LONG).show()
                                 }
                             }
                         }

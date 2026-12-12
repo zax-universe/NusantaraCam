@@ -139,6 +139,10 @@ class LivePhotoRecorder(
 
     fun isReady(): Boolean = isRunning && videoEncoder != null && videoFormat != null
 
+    /** Human-readable reason for the most recent failed Live Photo export. */
+    @Volatile
+    var lastExportError: String? = null
+
     /** Called on the GL thread before copying a preview output into a recorder slot. */
     fun shouldDrawFrame(timestampNs: Long): Boolean {
         if (!isRunning || timestampNs <= 0L) return false
@@ -766,6 +770,7 @@ class LivePhotoRecorder(
                 videoFile to coverTimestampUs
             } catch (e: Exception) {
                 outputFile?.delete()
+                lastExportError = "${e.javaClass.simpleName}: ${e.message ?: "unknown"}".take(120)
                 PLog.e(
                     TAG,
                     "Failed to export Live Photo: center=$centerUs, end=$endUs, " +
