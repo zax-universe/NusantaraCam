@@ -29,6 +29,13 @@
     <string name="capture_mode_professional">Pro</string>
     <string name="capture_mode_photo">Photo</string>
     <string name="camera_live_photo_recorder_not_ready">Live Photo is still starting. This shot was saved as a photo.</string>
+    <string name="settings_live_flash_blink">Live photo flash blink</string>
+    <string name="settings_live_flash_blink_description">Torch pulse choreography when capturing a live photo with flash.</string>
+    <string name="settings_live_flash_blink_1x">1x blink</string>
+    <string name="settings_live_flash_blink_2x">2x blinks (pre-flash + main)</string>
+    <string name="settings_live_flash_duration">Blink base duration</string>
+    <string name="settings_live_flash_duration_description">Base pulse duration D in milliseconds (150–1500 ms).</string>
+    <string name="settings_live_flash_duration_value">%1$d ms</string>
     <string name="capture_mode_portrait">Portrait</string>
     <string name="capture_mode_video">Video</string>
 

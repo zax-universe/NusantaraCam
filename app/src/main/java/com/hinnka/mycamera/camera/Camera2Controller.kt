@@ -242,6 +242,14 @@ class Camera2Controller(private val context: Context) {
     private var pendingCaptureBaseExposureResult: CaptureResult? = null
     private var precaptureGeneration = 0L
     private var stillFlashPrecapture: StillFlashPrecapture? = null
+
+    // Live photo torch-pulse flash (1x/2x kedip) state. All timer based; the
+    // HAL AE precapture trigger is never used on this path.
+    private var isLiveFlashPulseActive = false
+    private var isLiveFlashPulseTorch = false
+    private var isLiveFlashPulseWarm = false
+    private var liveFlashPulseCapture: LivePhotoRecorder.Capture? = null
+    private val liveFlashPulseRunnables = mutableListOf<Runnable>()
     private var stillFlashCaptureState: CameraState? = null
     // Keep the capture-owned AF mode until the still request finishes and AF is cancelled.
     private var stillFlashAfMode: Int? = null
@@ -939,6 +947,7 @@ class Camera2Controller(private val context: Context) {
     var onPhotoCaptureCompleted: ((Long, CaptureInfo) -> Unit)? = null
     var onPhotoCaptureFailed: ((Long) -> Unit)? = null
     var onLivePhotoRecorderUnavailable: (() -> Unit)? = null
+    var onLiveFlashScreenOverlay: ((Boolean, Boolean) -> Unit)? = null
     var onHdrBracketCaptureFailed: (() -> Unit)? = null
 
     private fun reservedImageCount(): Int = photoCaptures.values.sumOf { it.reservedFrames }
@@ -8905,6 +8914,19 @@ class Camera2Controller(private val context: Context) {
         currentState: CameraState,
     ) {
         val useMultiFrameTorch = shouldUseMultiFrameTorch(currentState)
+        // Live photo + flash: timer-based torch pulse choreography instead of
+        // the HAL AE precapture trigger. See runLiveFlashPulseSequence().
+        if (!useMultiFrameTorch &&
+            currentState.isLivePhotoEnabled &&
+            currentState.flashMode == CameraMetadata.FLASH_MODE_SINGLE
+        ) {
+            pendingCaptureDevice = device
+            pendingCaptureReader = reader
+            pendingCaptureBaseExposureResult = baseExposureResult
+            PLog.d(TAG, "Live photo flash pulse sequence started")
+            runLiveFlashPulseSequence(device, currentState)
+            return
+        }
         val needsPrecapture =
             isFlashSupported &&
             isAePrecaptureSupported() &&
@@ -8932,6 +8954,178 @@ class Camera2Controller(private val context: Context) {
             PLog.d(TAG, "直接拍照")
             performCapture(device, reader, baseExposureResult)
         }
+    }
+
+    /**
+     * Live photo flash pulse choreography (KEDIP FLASH). Rear camera drives
+     * torch pulses; front camera drives a warm/white screen overlay. mark()
+     * happens after the first blink so the rolling clip keeps it.
+     */
+    private fun runLiveFlashPulseSequence(device: CameraDevice, state: CameraState) {
+        val handler = cameraHandler
+        if (handler == null) {
+            performCapture(device, checkNotNull(imageReader), pendingCaptureBaseExposureResult)
+            return
+        }
+        val isFront = cachedLensFacing == CameraCharacteristics.LENS_FACING_FRONT
+        val d = state.liveFlashBaseDurationMs.coerceIn(150L, 1500L)
+        val twoBlinks = state.liveFlashBlinkCount >= 2
+        isLiveFlashPulseActive = true
+        isLiveFlashPulseTorch = !isFront && isFlashSupported
+        isLiveFlashPulseWarm = if (isFront) twoBlinks else state.liveFlashBlinkCount >= 2
+
+        var evCompSteps = 0
+        if (isLiveFlashPulseTorch && twoBlinks && usesCameraAutoExposure(state)) {
+            evCompSteps = resolveEvCompensationStepsForEv(-0.5f)
+        }
+
+        fun pulseTorch(on: Boolean, triggerAf: Boolean = false, evCompSteps: Int = 0) {
+            if (!isLiveFlashPulseTorch) return
+            submitLiveFlashPulseRequest(on, triggerAf, evCompSteps)
+        }
+
+        if (isLiveFlashPulseTorch) {
+            pulseTorch(on = true, triggerAf = true)
+        } else {
+            onLiveFlashScreenOverlay?.invoke(true, isLiveFlashPulseWarm)
+        }
+
+        val blinkOffMs = 130L
+        if (twoBlinks) {
+            if (isLiveFlashPulseTorch) {
+                val firstOnMs = maxOf((0.55 * d).toLong(), 180L)
+                handler.postDelayed({
+                    pulseTorch(on = false)
+                }, firstOnMs)
+                handler.postDelayed({
+                    pulseTorch(on = true, evCompSteps = evCompSteps)
+                }, firstOnMs + blinkOffMs)
+                val markMs = maxOf(firstOnMs + blinkOffMs + maxOf((0.35 * d).toLong(), 130L), 0L)
+                handler.postDelayed({
+                    markLiveFlashPulseCapture()
+                }, markMs)
+                handler.postDelayed({
+                    finishLiveFlashPulse(evCompSteps)
+                }, markMs + maxOf((0.45 * d).toLong(), 100L))
+            } else {
+                val secondOnMs = (0.5 * d).toLong()
+                handler.postDelayed({ onLiveFlashScreenOverlay?.invoke(false, isLiveFlashPulseWarm) }, secondOnMs)
+                handler.postDelayed({ onLiveFlashScreenOverlay?.invoke(true, isLiveFlashPulseWarm) }, secondOnMs + blinkOffMs)
+                val markMs = secondOnMs + blinkOffMs + (0.45 * d).toLong()
+                handler.postDelayed({ markLiveFlashPulseCapture() }, markMs)
+                handler.postDelayed({ finishLiveFlashPulse(0) }, markMs + (0.4 * d).toLong())
+            }
+        } else {
+            val markMs = (0.72 * d).toLong()
+            handler.postDelayed({ markLiveFlashPulseCapture() }, markMs)
+            handler.postDelayed({
+                if (isLiveFlashPulseTorch) pulseTorch(on = false) else onLiveFlashScreenOverlay?.invoke(false, isLiveFlashPulseWarm)
+            }, d)
+        }
+    }
+
+    private fun resolveEvCompensationStepsForEv(ev: Float): Int {
+        val characteristics = cameraCharacteristicsCache[_state.value.currentCameraId] ?: return 0
+        return try {
+            val range = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE) ?: return 0
+            val step = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP) ?: return 0
+            val steps = (ev / step.toFloat()).roundToInt()
+            steps.coerceIn(range.lower, range.upper)
+        } catch (e: Exception) {
+            PLog.w(TAG, "Unable to resolve AE compensation steps: ${e.message}")
+            0
+        }
+    }
+
+    private fun submitLiveFlashPulseRequest(torchOn: Boolean, triggerAf: Boolean, evCompSteps: Int) {
+        val session = captureSession ?: return
+        val handler = cameraHandler ?: return
+        val builder = previewRequestBuilder ?: return
+        try {
+            if (isCaptureRequestKeyAvailable(CaptureRequest.FLASH_MODE.name)) {
+                builder.set(
+                    CaptureRequest.FLASH_MODE,
+                    if (torchOn) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
+                )
+            }
+            if (usesCameraAutoExposure(_state.value)) {
+                builder.set(
+                    CaptureRequest.CONTROL_AE_MODE,
+                    resolveSupportedAeMode(CaptureRequest.CONTROL_AE_MODE_ON),
+                )
+            }
+            if (evCompSteps != 0 &&
+                isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION.name)
+            ) {
+                builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, evCompSteps)
+            }
+            if (triggerAf && isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AF_TRIGGER.name)) {
+                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+            }
+            session.setRepeatingRequest(builder.build(), previewCallback, handler)
+            if (triggerAf && isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AF_TRIGGER.name)) {
+                builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
+            }
+            val lastResult = pendingCaptureBaseExposureResult
+            PLog.d(
+                TAG,
+                "Live flash pulse: torch=$torchOn af=$triggerAf ev=$evCompSteps " +
+                    "iso=${lastResult?.get(CaptureResult.SENSOR_SENSITIVITY)} " +
+                    "exposure=${lastResult?.get(CaptureResult.SENSOR_EXPOSURE_TIME)}",
+            )
+        } catch (e: Exception) {
+            PLog.w(TAG, "Live flash pulse request failed: ${e.message}")
+        }
+    }
+
+    private fun markLiveFlashPulseCapture() {
+        val capture = livePhotoRecorder.mark()
+        if (capture == null) {
+            PLog.w(TAG, "Live Photo recorder is not ready during flash pulse; still photo only")
+            onLivePhotoRecorderUnavailable?.invoke()
+        }
+        liveFlashPulseCapture = capture
+        runCaptureSequence()
+    }
+
+    private fun finishLiveFlashPulse(evCompSteps: Int) {
+        if (isLiveFlashPulseTorch) {
+            submitLiveFlashPulseRequest(torchOn = false, triggerAf = false, evCompSteps = 0)
+            if (evCompSteps != 0 && isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION.name)) {
+                previewRequestBuilder?.set(
+                    CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,
+                    _state.value.exposureCompensation,
+                )
+                try {
+                    captureSession?.setRepeatingRequest(
+                        previewRequestBuilder!!.build(), previewCallback, cameraHandler,
+                    )
+                } catch (e: Exception) {
+                    PLog.w(TAG, "Failed to restore AE compensation: ${e.message}")
+                }
+            }
+            if (isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AF_TRIGGER.name)) {
+                try {
+                    previewRequestBuilder?.set(
+                        CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL,
+                    )
+                    captureSession?.setRepeatingRequest(
+                        previewRequestBuilder!!.build(), previewCallback, cameraHandler,
+                    )
+                    previewRequestBuilder?.set(
+                        CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE,
+                    )
+                } catch (e: Exception) {
+                    PLog.w(TAG, "Failed to cancel live flash AF: ${e.message}")
+                }
+            }
+        } else {
+            onLiveFlashScreenOverlay?.invoke(false, isLiveFlashPulseWarm)
+        }
+        isLiveFlashPulseActive = false
+        liveFlashPulseCapture = null
+        liveFlashPulseRunnables.clear()
+        PLog.d(TAG, "Live flash pulse sequence finished")
     }
 
     private fun canUseRawZsl(state: CameraState): Boolean =
@@ -9799,6 +9993,27 @@ class Camera2Controller(private val context: Context) {
                     set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
                 }
 
+                if (isLiveFlashPulseActive) {
+                    if (isLiveFlashPulseTorch) {
+                        if (usesCameraAutoExposure(currentState)) {
+                            set(
+                                CaptureRequest.CONTROL_AE_MODE,
+                                resolveSupportedAeMode(CaptureRequest.CONTROL_AE_MODE_ON)
+                            )
+                        }
+                        set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                    }
+                    // Tone color: force the AWB to match the pulse tone (warm
+                    // shade for 2x blinks, neutral daylight for 1x).
+                    if (isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AWB_MODE.name)) {
+                        set(
+                            CaptureRequest.CONTROL_AWB_MODE,
+                            if (isLiveFlashPulseWarm) CameraMetadata.CONTROL_AWB_MODE_SHADE
+                            else CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT
+                        )
+                    }
+                }
+
                 if (isRawCapture && shouldApplyRawMinShutterLimit(currentState)) {
                     if (isManualSensorSupported) {
                         val (adjustedIso, adjustedShutter) = calculateRawMinShutterAdjustedExposure(
@@ -9869,7 +10084,11 @@ class Camera2Controller(private val context: Context) {
             }
 
             if (currentState.isLivePhotoEnabled && shot.livePhotoCapture == null) {
-                shot.livePhotoCapture = livePhotoRecorder.mark()
+                shot.livePhotoCapture = liveFlashPulseCapture
+                liveFlashPulseCapture = null
+                if (shot.livePhotoCapture == null) {
+                    shot.livePhotoCapture = livePhotoRecorder.mark()
+                }
                 if (shot.livePhotoCapture == null) {
                     PLog.w(TAG, "Live Photo recorder is not ready; capturing a still photo only")
                     onLivePhotoRecorderUnavailable?.invoke()
@@ -10661,6 +10880,16 @@ class Camera2Controller(private val context: Context) {
         } else {
             livePhotoRecorder.stopRecording()
         }
+    }
+
+    /**
+     * Kedip flash live photo: jumlah kedip (1x/2x) dan durasi dasar pulsa D.
+     */
+    fun setLiveFlashPulseConfig(blinkCount: Int, baseDurationMs: Long) {
+        _state.value = _state.value.copy(
+            liveFlashBlinkCount = blinkCount.coerceIn(1, 2),
+            liveFlashBaseDurationMs = baseDurationMs.coerceIn(150L, 1500L),
+        )
     }
 
     fun setUseP010(enabled: Boolean) {

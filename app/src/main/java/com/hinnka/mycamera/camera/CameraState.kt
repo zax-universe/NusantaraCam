@@ -403,6 +403,8 @@ data class CameraState(
     val useMultipleExposure: Boolean = false,
     val rawMinShutterSpeedNs: Long = 0L,
     val useLivePhoto: Boolean = false,
+    val liveFlashBlinkCount: Int = 2,
+    val liveFlashBaseDurationMs: Long = 500L,
     val droMode: String = "OFF",
     // 是否正在拍摄 Live Photo (用于 UI 动画)
     val isCapturingLivePhoto: Boolean = false,

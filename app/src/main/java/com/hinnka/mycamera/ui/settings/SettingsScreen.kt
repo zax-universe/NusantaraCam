@@ -1577,6 +1577,47 @@ fun SettingsScreen(
                             )
                         }
 
+                        var liveFlashBlinkCount by rememberPreference(UserPreferences::liveFlashBlinkCount)
+                        HorizontalDivider(
+                            color = Color.White.copy(alpha = 0.1f),
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                        QualityLevelSetting(
+                            title = stringResource(R.string.settings_live_flash_blink),
+                            description = stringResource(R.string.settings_live_flash_blink_description),
+                            levels = listOf(
+                                1 to stringResource(R.string.settings_live_flash_blink_1x),
+                                2 to stringResource(R.string.settings_live_flash_blink_2x),
+                            ),
+                            currentLevel = liveFlashBlinkCount,
+                            onLevelSelected = { liveFlashBlinkCount = it },
+                        )
+
+                        var liveFlashBaseDurationMs by rememberPreference(UserPreferences::liveFlashBaseDurationMs)
+                        var liveFlashDurationDraft by remember(liveFlashBaseDurationMs) {
+                            mutableStateOf(liveFlashBaseDurationMs.toFloat())
+                        }
+                        HorizontalDivider(
+                            color = Color.White.copy(alpha = 0.1f),
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                        SliderSettingItem(
+                            title = stringResource(R.string.settings_live_flash_duration),
+                            description = stringResource(R.string.settings_live_flash_duration_description),
+                            value = liveFlashDurationDraft,
+                            valueRange = 150f..1500f,
+                            valueTextFormatter = {
+                                stringResource(
+                                    R.string.settings_live_flash_duration_value,
+                                    ((it / 50f).roundToInt() * 50)
+                                )
+                            },
+                            onValueChange = { liveFlashDurationDraft = it },
+                            onValueChangeFinished = {
+                                liveFlashBaseDurationMs = (liveFlashDurationDraft / 50f).roundToInt() * 50
+                            },
+                        )
+
                         HorizontalDivider(
                             color = Color.White.copy(alpha = 0.1f),
                             modifier = Modifier.padding(vertical = 8.dp)

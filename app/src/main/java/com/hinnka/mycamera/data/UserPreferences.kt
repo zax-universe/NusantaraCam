@@ -157,6 +157,8 @@ class UserPreferences internal constructor(
     var rawDigitalZoomResamplingEnabled by bool("raw_digital_zoom_resampling_enabled", false)
     var useLivePhoto by bool("use_live_photo", false)  // 是否启用 Live Photo (Motion Photo)
     var livePhotoFormat by enum("live_photo_format", LivePhotoFormat.AUTO)
+    var liveFlashBlinkCount by int("live_flash_blink_count", 2) // Kedip flash live photo: 1x / 2x
+    var liveFlashBaseDurationMs by int("live_flash_base_duration_ms", 500) // Durasi dasar pulsa D (150..1500)
     var developAnimationStyle by enum("develop_animation_style", DevelopAnimationStyle.FILM)
     var uiStyle by enum("camera_ui_style", CameraUiStyle.CLASSIC)
     var useDynamicColor by bool("m3_dynamic_color", true)

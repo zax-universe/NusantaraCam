@@ -1606,6 +1606,16 @@ fun CameraScreen(
 
                     LensSwitchTransitionOverlay(lensSwitchTransition, Modifier.fillMaxSize())
 
+                    // Live photo screen flash overlay (front camera): white or
+                    // warm cream (#FFC98A) at full brightness.
+                    viewModel.liveFlashOverlayWarm?.let { warm ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(if (warm) Color(0xFFFFC98A) else Color.White)
+                        )
+                    }
+
                     val showLivePhotoIndicator = state.isLivePhotoEnabled
 
                     Box(

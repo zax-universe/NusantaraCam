@@ -744,6 +744,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     val currentLutLook = _currentLutLook.asStateFlow()
 
     var currentBaselineLutConfig: LutConfig? by mutableStateOf(null)
+    /** Non-null while the live photo screen-flash overlay should be visible; value = warm tone. */
+    var liveFlashOverlayWarm: Boolean? by mutableStateOf(null)
         private set
 
     private val _currentEnginePreviewSettings = MutableStateFlow<RawEnginePreviewSettings?>(null)
@@ -1813,6 +1815,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 ).show()
             }
         }
+        cameraController.onLiveFlashScreenOverlay = { active, warm ->
+            liveFlashOverlayWarm = if (active) warm else null
+        }
         cameraController.onPhotoCaptureCompleted = { id, captureInfo ->
             pendingCaptureSettings[id]?.let { settings ->
                 viewModelScope.launch {
@@ -2077,6 +2082,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 multipleExposureState = multipleExposureState.copy(enabled = it.useMultipleExposure)
                 // 同步 Live Photo 设置到相机控制器
                 cameraController.setUseLivePhoto(shouldEnableLivePhoto(it))
+                cameraController.setLiveFlashPulseConfig(
+                    blinkCount = it.liveFlashBlinkCount,
+                    baseDurationMs = it.liveFlashBaseDurationMs,
+                )
             }
         }
 
@@ -2294,6 +2303,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 cameraController.setHdrPlusLongFrameExposureEv(prefs.hdrPlusLongFrameExposureEv)
                 cameraController.setHdrPlusShortFrameExposureEv(prefs.hdrPlusShortFrameExposureEv)
                 cameraController.setUseLivePhoto(shouldEnableLivePhoto(prefs))
+                cameraController.setLiveFlashPulseConfig(
+                    blinkCount = prefs.liveFlashBlinkCount,
+                    baseDurationMs = prefs.liveFlashBaseDurationMs,
+                )
             } else {
                 // 如果没有任何偏好设置，使用配置文件中的默认 LUT（第一个）
                 val defaultLut = availableLutList.firstOrNull { it.isDefault }
