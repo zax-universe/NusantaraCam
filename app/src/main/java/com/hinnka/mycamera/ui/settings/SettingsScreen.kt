@@ -1597,6 +1597,7 @@ fun SettingsScreen(
                         var liveFlashDurationDraft by remember(liveFlashBaseDurationMs) {
                             mutableStateOf(liveFlashBaseDurationMs.toFloat())
                         }
+                        val durationValueTemplate = stringResource(R.string.settings_live_flash_duration_value)
                         HorizontalDivider(
                             color = Color.White.copy(alpha = 0.1f),
                             modifier = Modifier.padding(vertical = 8.dp)
@@ -1607,10 +1608,7 @@ fun SettingsScreen(
                             value = liveFlashDurationDraft,
                             valueRange = 150f..1500f,
                             valueTextFormatter = {
-                                stringResource(
-                                    R.string.settings_live_flash_duration_value,
-                                    ((it / 50f).roundToInt() * 50)
-                                )
+                                String.format(durationValueTemplate, ((it / 50f).roundToInt() * 50))
                             },
                             onValueChange = { liveFlashDurationDraft = it },
                             onValueChangeFinished = {

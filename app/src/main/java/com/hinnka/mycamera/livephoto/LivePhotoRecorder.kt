@@ -817,7 +817,7 @@ class LivePhotoRecorder(
         val audioSamples = circularAudioRecorder.snapshot().filter {
             it.info.presentationTimeUs in firstUs..lastUs
         }
-        PLog.d(TAG, "Live Photo clip: center=$centerUs, selected=[$firstUs, $lastUs], end=$endUs")
+        PLog.d(TAG, "Live Photo clip: trigger=$triggerUs, selected=[$firstUs, $lastUs], end=$endUs")
         return Clip(videoSamples, audioSamples, format, audioFormat, endUs)
     }
 

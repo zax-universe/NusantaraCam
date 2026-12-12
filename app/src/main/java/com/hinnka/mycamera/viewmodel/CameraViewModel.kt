@@ -2084,7 +2084,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 cameraController.setUseLivePhoto(shouldEnableLivePhoto(it))
                 cameraController.setLiveFlashPulseConfig(
                     blinkCount = it.liveFlashBlinkCount,
-                    baseDurationMs = it.liveFlashBaseDurationMs,
+                    baseDurationMs = it.liveFlashBaseDurationMs.toLong(),
                 )
             }
         }
@@ -2305,7 +2305,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 cameraController.setUseLivePhoto(shouldEnableLivePhoto(prefs))
                 cameraController.setLiveFlashPulseConfig(
                     blinkCount = prefs.liveFlashBlinkCount,
-                    baseDurationMs = prefs.liveFlashBaseDurationMs,
+                    baseDurationMs = prefs.liveFlashBaseDurationMs.toLong(),
                 )
             } else {
                 // 如果没有任何偏好设置，使用配置文件中的默认 LUT（第一个）
