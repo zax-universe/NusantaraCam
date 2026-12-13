@@ -16,7 +16,9 @@ object HeicExportEncoder {
     private const val ENCODE_TIMEOUT_MS = 10_000L
 
     val isSupported: Boolean
-        by lazy { hasHeicEncoder() }
+        // HEIC encoding needs the HEIC codec type (API 28+); HeifWriter itself also
+        // declares minSdk 28, so on Android 8/8.1 exports fall back to JPEG.
+        by lazy { Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && hasHeicEncoder() }
 
     private fun hasHeicEncoder(): Boolean {
         return runCatching {
