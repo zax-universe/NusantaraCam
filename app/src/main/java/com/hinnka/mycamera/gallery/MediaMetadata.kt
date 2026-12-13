@@ -188,7 +188,7 @@ data class MediaMetadata(
             exposureBias = exposureBias,
             exposureCompensation = RawCaptureExposureCompensationMetadata.read(customProperties),
             exposureTime = parseExposureTime(shutterSpeed),
-            software = software ?: "AzxCam",
+            software = software ?: "NSC",
             latitude = latitude,
             longitude = longitude,
             altitude = altitude,

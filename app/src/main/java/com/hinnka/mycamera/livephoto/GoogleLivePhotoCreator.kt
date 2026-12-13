@@ -110,7 +110,7 @@ class GoogleLivePhotoCreator : LivePhotoCreator {
                         GCamera:MicroVideoPresentationTimestampUs="$presentationTimestampUs"
                         GCamera:MicroVideoOffset="$videoLength"
                         OpCamera:MotionPhotoPrimaryPresentationTimestampUs="$presentationTimestampUs"
-                        OpCamera:MotionPhotoOwner="AzxCam"
+                        OpCamera:MotionPhotoOwner="NSC"
                         OpCamera:OLivePhotoVersion="1"
                         OpCamera:VideoLength="$videoLength">
                         <Container:Directory>

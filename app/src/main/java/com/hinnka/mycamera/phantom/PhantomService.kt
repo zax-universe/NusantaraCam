@@ -141,7 +141,7 @@ class PhantomService(val context: Context) : LifecycleOwner, SavedStateRegistryO
         const val MIN_FINAL_RAW_SIZE = 8 * 1024 * 1024L
         const val RAW_JPEG_PAIR_WAIT_MS = 1200L
         const val RAW_JPEG_PAIR_WINDOW_MS = 3000L
-        const val PHANTOM_EXPORT_PREFIX = "AzxCam_"
+        const val PHANTOM_EXPORT_PREFIX = "NSC_"
         val RAW_FILE_EXTENSIONS = setOf(
             ".dng",
             ".rw2",

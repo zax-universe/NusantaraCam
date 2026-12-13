@@ -2271,7 +2271,7 @@ object GalleryManager {
                 }
 
                 val baseFilename =
-                    "AzxCam_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(date))}$withSuffix"
+                    "NSC_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(date))}$withSuffix"
 
                 // HeifWriter draws the base bitmap only; it cannot store our RGB auxiliary image.
                 if (shouldPreferHeic && !isLivePhoto && !isRawColorGainmap(outputGainmapResult)) {
@@ -2512,7 +2512,7 @@ object GalleryManager {
             var withSuffix = suffix?.let { "_$it" } ?: ""
             lutName?.let { withSuffix += ".$it" }
             val filename =
-                "AzxCam_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(date))}$withSuffix.jpg"
+                "NSC_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(date))}$withSuffix.jpg"
 
             FileOutputStream(tempExportFile).use { outputStream ->
                 writeFinalJpeg(bitmap, outputStream, photoQuality)
@@ -2618,7 +2618,7 @@ object GalleryManager {
                 val dateTaken = metadata.dateTaken ?: System.currentTimeMillis()
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
                     .format(Date(dateTaken))
-                val dngFilename = "AzxCam_${timestamp}.dng"
+                val dngFilename = "NSC_${timestamp}.dng"
                 val destination = resolvePhotoExportDestination(context)
                 val uri = exportBytesToConfiguredPhotoStorage(
                     context = context,
@@ -2661,7 +2661,7 @@ object GalleryManager {
                 val dateTaken = metadata.dateTaken ?: System.currentTimeMillis()
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
                     .format(Date(dateTaken))
-                val dngFilename = "AzxCam_${timestamp}.dng"
+                val dngFilename = "NSC_${timestamp}.dng"
                 val destination = resolvePhotoExportDestination(context)
                 val uri = exportFileToConfiguredPhotoStorage(
                     context = context,

@@ -97,7 +97,7 @@ enum class VideoCodec(val displayName: String, val mimeType: String) {
 }
 
 enum class VideoRecordingPath(val relativePath: String?) {
-    DCIM_PHOTON(Environment.DIRECTORY_DCIM + "/AzxCam"),
+    DCIM_PHOTON(Environment.DIRECTORY_DCIM + "/NSC"),
     EXTERNAL_TREE(null);
 
     companion object {

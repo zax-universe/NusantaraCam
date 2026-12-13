@@ -88,6 +88,7 @@ import com.hinnka.mycamera.ui.gallery.GalleryScreen
 import com.hinnka.mycamera.ui.gallery.GalleryEditScreen
 import com.hinnka.mycamera.ui.settings.FilterManagementScreen
 import com.hinnka.mycamera.ui.settings.FrameEditorScreen
+import com.hinnka.mycamera.ui.splash.SplashVideoOverlay
 import com.hinnka.mycamera.ui.settings.FrameManagementScreen
 import com.hinnka.mycamera.ui.settings.PhantomPipCropScreen
 import com.hinnka.mycamera.ui.settings.SettingsScreen
@@ -408,6 +409,11 @@ class MainActivity : AppCompatActivity() {
                         }
 
                         AppUpdateInstallPrompt()
+
+                        var splashPlaying by remember { mutableStateOf(true) }
+                        if (splashPlaying) {
+                            SplashVideoOverlay(onDone = { splashPlaying = false })
+                        }
                     }
                 }
             }

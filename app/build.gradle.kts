@@ -11,11 +11,11 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "id.azx.azxcam"
+        applicationId = "id.nsc.nscam"
         minSdk = 30
         targetSdk = 36
-        versionCode = 100
-        versionName = "1.0.0-alpha1"
+        versionCode = 101
+        versionName = "1.0.0-alpha2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
@@ -72,7 +72,7 @@ android {
     productFlavors {
         create("dev") {
             dimension = "channel"
-            applicationId = "id.azx.azxcam.dev"
+            applicationId = "id.nsc.nscam.dev"
         }
         create("google") {
             dimension = "channel"
