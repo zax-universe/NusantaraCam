@@ -1,6 +1,7 @@
 package com.hinnka.mycamera.ui.splash
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -33,8 +34,7 @@ fun SplashVideoOverlay(onDone: () -> Unit) {
                     setMediaController(null)
                     start()
                 }
-            },
-            update = { view -> view.contentScaleNow() }
+            }
         )
     }
     LaunchedEffect(Unit) {
