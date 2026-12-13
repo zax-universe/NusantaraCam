@@ -1611,7 +1611,12 @@ class LutRenderer(context: Context) : GLSurfaceView.Renderer {
                     if (fenceSync != EGL15.EGL_NO_SYNC) {
                         GLES30.glFlush()
                     } else {
-                        GLES30.glFinish()
+                        // Fence sync unavailable (no EGL 1.5 / EGL_KHR_fence_sync).
+                        // Only flush: glFinish here would stall the CPU-GPU pipeline
+                        // every frame and stutter preview, capture, and video alike.
+                        // A slightly stale Live Photo pre-roll buffer is acceptable.
+                        GLES30.glFlush()
+                        PLog.w(TAG, "EGL fence sync unavailable, skipping GPU sync")
                     }
                     lastLivePhotoFrameTimestampNs = currentFrameTimestampNs
 
