@@ -815,7 +815,9 @@ class LivePhotoRecorder(
         val lastEncodedUs = samples.lastOrNull()?.info?.presentationTimeUs
         check(lastEncodedUs != null && lastEncodedUs >= endUs) { "Live Photo post-roll is incomplete" }
 
-        val earliestStartUs = maxOf(capture.retainedFromUs, triggerUs - capture.preRollUs)
+        // Search up to 1 s before the desired pre-roll start (same window as
+        // snapshotAt), otherwise the keyframe window has zero width.
+        val earliestStartUs = capture.retainedFromUs
         val startIndex = findClipStart(
             samples, triggerUs, endUs, earliestStartUs, capture.requiresPreShutterKeyframe,
         )
@@ -823,7 +825,9 @@ class LivePhotoRecorder(
         // It may be far away if a still capture interrupted the preview.
         val endIndex = samples.indexOfLast { it.info.presentationTimeUs < endUs }
         check(startIndex >= 0 && endIndex > startIndex) {
-            "No decodable Live Photo clip in [$earliestStartUs, $endUs]"
+            val keyframes = samples.filter { (it.info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0 }
+                .map { it.info.presentationTimeUs }
+            "No decodable Live Photo clip in [$earliestStartUs, $endUs], keyframes=$keyframes"
         }
 
         val videoSamples = samples.subList(startIndex, endIndex + 1)
