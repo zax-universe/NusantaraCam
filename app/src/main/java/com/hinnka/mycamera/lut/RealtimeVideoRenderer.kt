@@ -13,6 +13,9 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES30
 import android.opengl.Matrix
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
 import android.util.Size
 import android.view.Surface
 import com.hinnka.mycamera.model.ColorRecipeParams
@@ -142,6 +145,9 @@ class RealtimeVideoRenderer(
     private val stMatrix = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
     private var cameraTextureId = 0
     private var cameraSurfaceTexture: SurfaceTexture? = null
+    // Frame callbacks must not depend on the UI thread: a SurfaceTexture created on a thread
+    // without a Looper otherwise delivers onFrameAvailable on the main looper.
+    private var frameCallbackThread: HandlerThread? = null
     private var cameraSurface: Surface? = null
     private val cameraFramePending = AtomicBoolean(false)
     val inputSurface: Surface? get() = cameraSurface
@@ -193,12 +199,19 @@ class RealtimeVideoRenderer(
         if (inputMode == VideoInputMode.OES) {
             cameraTextureId = GlUtils.createOESTexture()
             check(cameraTextureId != 0) { "Cannot create realtime video OES texture" }
+            val callbackThread = HandlerThread("RealtimeVideoFrames", Process.THREAD_PRIORITY_DISPLAY).also {
+                it.start()
+            }
+            frameCallbackThread = callbackThread
             cameraSurfaceTexture = SurfaceTexture(cameraTextureId).apply {
                 setDefaultBufferSize(cameraInputSize.width, cameraInputSize.height)
-                setOnFrameAvailableListener {
-                    cameraFramePending.set(true)
-                    onFrameAvailable()
-                }
+                setOnFrameAvailableListener(
+                    SurfaceTexture.OnFrameAvailableListener {
+                        cameraFramePending.set(true)
+                        onFrameAvailable()
+                    },
+                    Handler(callbackThread.looper),
+                )
             }
             cameraSurface = Surface(cameraSurfaceTexture)
         } else {
@@ -1091,6 +1104,8 @@ class RealtimeVideoRenderer(
         cameraSurface = null
         cameraSurfaceTexture?.release()
         cameraSurfaceTexture = null
+        frameCallbackThread?.quitSafely()
+        frameCallbackThread = null
         if (cameraTextureId != 0) {
             GLES30.glDeleteTextures(1, intArrayOf(cameraTextureId), 0)
             cameraTextureId = 0

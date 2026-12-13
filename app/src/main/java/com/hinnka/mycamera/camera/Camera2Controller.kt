@@ -1605,6 +1605,28 @@ class Camera2Controller(private val context: Context) {
         return true
     }
 
+    // Buffer drops on video/preview surfaces were previously invisible. Count per surface and log
+    // at most once per second so a starved recording stream shows up in exported logs.
+    private val bufferLostCounts = ConcurrentHashMap<Int, AtomicInteger>()
+    @Volatile
+    private var lastBufferLostLogMs = 0L
+
+    private fun noteBufferLost(session: CameraCaptureSession, target: Surface, frameNumber: Long) {
+        val key = System.identityHashCode(target)
+        bufferLostCounts.getOrPut(key) { AtomicInteger() }.incrementAndGet()
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBufferLostLogMs < 1000L) return
+        lastBufferLostLogMs = now
+        val summary = bufferLostCounts.entries.joinToString { (id, count) ->
+            "surface@${Integer.toHexString(id)}=${count.getAndSet(0)}"
+        }
+        PLog.w(
+            TAG,
+            "Capture buffers lost in last window: $summary, lastFrame=$frameNumber, " +
+                "currentSession=${session === captureSession}, lastTargetValid=${target.isValid}"
+        )
+    }
+
     private val previewCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureStarted(
             session: CameraCaptureSession,
@@ -1650,6 +1672,7 @@ class Camera2Controller(private val context: Context) {
             target: Surface,
             frameNumber: Long,
         ) {
+            noteBufferLost(session, target, frameNumber)
             if (session === captureSession && target == rawPreviewReader?.surface) {
                 discardFailedRawPreviewFrame(frameNumber)
                 noteRawPreviewFailure(request, frameNumber, RawPreviewFailure.BUFFER)

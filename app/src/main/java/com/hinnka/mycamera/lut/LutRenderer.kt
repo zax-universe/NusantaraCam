@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.*
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
 import android.os.SystemClock
 import com.hinnka.mycamera.livephoto.LivePhotoRecorder
 import com.hinnka.mycamera.livephoto.resolveLivePhotoRotationDegrees
@@ -257,6 +260,9 @@ class LutRenderer(context: Context) : GLSurfaceView.Renderer {
 
     // 相机 SurfaceTexture
     private var surfaceTexture: SurfaceTexture? = null
+    // Keeps preview frame callbacks off the UI thread (GL thread has no Looper, so the
+    // default would be the main looper).
+    private var previewFrameCallbackThread: HandlerThread? = null
 
     private val frameAvailable = AtomicBoolean(false)
     private var stabilizationCoordinator: RealtimeStabilizationCoordinator? = null
@@ -639,16 +645,24 @@ class LutRenderer(context: Context) : GLSurfaceView.Renderer {
 
         // 创建 SurfaceTexture
         frameAvailable.set(false)
+        val previewCallbackThread = previewFrameCallbackThread
+            ?: HandlerThread("PreviewFrames", Process.THREAD_PRIORITY_DISPLAY).also {
+                it.start()
+                previewFrameCallbackThread = it
+            }
         surfaceTexture = SurfaceTexture(cameraTextureId).apply {
             setDefaultBufferSize(previewWidth, previewHeight)
-            setOnFrameAvailableListener {
-                frameAvailable.set(true)
-                if (previewStabilizationUseCase == null ||
-                    stabilizationCoordinator?.isCurrentCameraSupported != true
-                ) {
-                    requestPreviewRender(PreviewRenderRequest.OES)
-                }
-            }
+            setOnFrameAvailableListener(
+                SurfaceTexture.OnFrameAvailableListener {
+                    frameAvailable.set(true)
+                    if (previewStabilizationUseCase == null ||
+                        stabilizationCoordinator?.isCurrentCameraSupported != true
+                    ) {
+                        requestPreviewRender(PreviewRenderRequest.OES)
+                    }
+                },
+                Handler(previewCallbackThread.looper),
+            )
         }
 
         // 初始化测光 FBO
@@ -4021,6 +4035,8 @@ class LutRenderer(context: Context) : GLSurfaceView.Renderer {
         // 释放 SurfaceTexture
         surfaceTexture?.release()
         surfaceTexture = null
+        previewFrameCallbackThread?.quitSafely()
+        previewFrameCallbackThread = null
         frameAvailable.set(false)
 
         // 重置状态

@@ -126,6 +126,16 @@ class LivePhotoRecorder(
 
     @Volatile
     private var lastFrameTimestampUs: Long = 0
+
+    /**
+     * Estimated (SystemClock.elapsedRealtimeNanos() - camera sensor timestamp) in microseconds, or
+     * Long.MIN_VALUE until the first preview frame arrives. Video PTS live in the camera timebase
+     * (may be hours behind BOOTTIME when timestampSource=UNKNOWN) while audio PTS are BOOTTIME, so
+     * audio must be mapped into the camera timebase or the clip filter finds no audio samples.
+     * The minimum observed delta is the best estimate: pipeline latency can only add to it.
+     */
+    @Volatile
+    private var cameraToBoottimeOffsetUs: Long = Long.MIN_VALUE
     private var lastSharedContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var lastWidth: Int = 0
     private var lastHeight: Int = 0
@@ -166,6 +176,7 @@ class LivePhotoRecorder(
         resetSamples()
         isRunning = true
         lastFrameTimestampUs = 0
+        cameraToBoottimeOffsetUs = Long.MIN_VALUE
         nextPacedFrameNs = 0L
         PLog.d(TAG, "Live Photo recording prepared")
     }
@@ -243,6 +254,7 @@ class LivePhotoRecorder(
             if (!isRunning || timestampUs <= lastFrameTimestampUs) null
             else {
                 lastFrameTimestampUs = timestampUs
+                updateCameraToBoottimeOffset(timestampUs)
                 encodedThroughUs
             }
         }
@@ -309,6 +321,17 @@ class LivePhotoRecorder(
         }
         if (job.isCancelled) {
             releasePendingFrame()
+        }
+    }
+
+    private fun updateCameraToBoottimeOffset(cameraTimestampUs: Long) {
+        val deltaUs = SystemClock.elapsedRealtimeNanos() / 1000L - cameraTimestampUs
+        val previous = cameraToBoottimeOffsetUs
+        if (previous == Long.MIN_VALUE) {
+            cameraToBoottimeOffsetUs = deltaUs
+            PLog.d(TAG, "Live Photo camera->BOOTTIME offset established: ${deltaUs}us")
+        } else if (deltaUs < previous) {
+            cameraToBoottimeOffsetUs = deltaUs
         }
     }
 
@@ -911,8 +934,18 @@ class LivePhotoRecorder(
                             (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
                         ) {
                             synchronized(samplesLock) {
-                                if (isRunning && progress === encodedThroughUs) {
-                                    circularAudioRecorder.addSample(outputBuffer, bufferInfo)
+                                val clockOffsetUs = cameraToBoottimeOffsetUs
+                                if (isRunning && progress === encodedThroughUs && clockOffsetUs != Long.MIN_VALUE) {
+                                    // Audio PTS are BOOTTIME; the video ring uses the camera timebase.
+                                    val mappedInfo = MediaCodec.BufferInfo().apply {
+                                        set(
+                                            bufferInfo.offset,
+                                            bufferInfo.size,
+                                            bufferInfo.presentationTimeUs - clockOffsetUs,
+                                            bufferInfo.flags,
+                                        )
+                                    }
+                                    circularAudioRecorder.addSample(outputBuffer, mappedInfo)
                                 }
                             }
                         }

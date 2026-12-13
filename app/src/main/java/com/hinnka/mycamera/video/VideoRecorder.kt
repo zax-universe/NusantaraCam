@@ -500,6 +500,8 @@ class VideoRecorder(
                 setInteger(MediaFormat.KEY_FRAME_RATE, requestedFps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, I_FRAME_INTERVAL)
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
+                // Ask the codec for real-time clocks; some SoC encoders otherwise idle at low frequency.
+                setFloat(MediaFormat.KEY_OPERATING_RATE, requestedFps.toFloat())
                 setInteger(MediaFormat.KEY_BITRATE_MODE, bitrateMode)
                 setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                 resolvedColorConfig.applyTo(this)
