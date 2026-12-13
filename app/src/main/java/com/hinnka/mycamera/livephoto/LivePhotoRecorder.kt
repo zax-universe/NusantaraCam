@@ -644,10 +644,11 @@ class LivePhotoRecorder(
         if (videoEncoder == null || videoFormat == null || circularVideoRecorder.snapshot().isEmpty()) {
             return@synchronized null
         }
-        val triggerUs = maxOf(
-            lastFrameTimestampUs,
-            SystemClock.elapsedRealtimeNanos() / 1_000L,
-        )
+        // The encoder PTS use the camera sensor timebase, which may differ from
+        // elapsedRealtime by hours on some devices (timestampSource=UNKNOWN).
+        // The trigger must stay in the encoder timebase or the post-roll wait
+        // below can never be satisfied.
+        val triggerUs = lastFrameTimestampUs.takeIf { it > 0L } ?: return@synchronized null
         requestSyncFrameNow()
         reserveCapture(
             triggerUs = triggerUs,
