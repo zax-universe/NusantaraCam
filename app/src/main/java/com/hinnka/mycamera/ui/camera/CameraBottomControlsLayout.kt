@@ -133,11 +133,12 @@ internal fun CameraBottomControlsLayout(
             } else {
                 minOf(previewBottom - clearance, rulerTop - barGap) - zoom.height
             }
-            // The zoom dial (when open) covers the bars but stays under the shutter and the zoom strip.
+            // The dial sits above the zoom buttons, inside the preview's bottom area.
+            // The buttons stay visible on top of the dial layer.
             capture.placeRelative((width - capture.width) / 2, captureTop, zIndex = 1f)
             parameters.placeRelative((width - parameters.width) / 2, parameterTop)
             ruler.placeRelative((width - ruler.width) / 2, rulerTop)
-            dial.placeRelative((width - dial.width) / 2, zoomTop, zIndex = 0.5f)
+            dial.placeRelative((width - dial.width) / 2, (zoomTop - dial.height).coerceAtLeast(0), zIndex = 0.5f)
             zoom.placeRelative((width - zoom.width) / 2, zoomTop, zIndex = 2f)
         }
     }
