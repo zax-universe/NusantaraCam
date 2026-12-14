@@ -138,7 +138,7 @@ private val M3ModeSwitcherHeight = 36.dp
 internal val M3ModeSwitcherTopSpacing = 20.dp
 internal val M3ModeAreaHeight = M3ModeSwitcherHeight + 8.dp
 internal val M3CaptureDockCollapsedHeight = M3ShutterSize + M3ModeSwitcherTopSpacing + M3ModeAreaHeight
-private val M3VideoRecordRed = Color(0xFFEF5350)
+private val M3VideoRecordAccent = Color.White
 
 /**
  * Material 3 Bottom Capture Dock:
@@ -635,10 +635,10 @@ internal fun M3CaptureButton(
         isCapturing || isVideoProcessing || (captureMode == CaptureMode.VIDEO && isVideoRecording)
     )
 
-    // Balanced 3-tier M3 chroma hierarchy across both Photo and Video modes:
-    // 1. Shutter core: high-chroma focal accent (`expressiveVividAccent` / `M3VideoRecordRed`)
-    // 2. Shutter outer Photon orbit: medium-chroma Tone 80 luminous ring (`primary` / `error`)
-    // 3. Bottom mode active pill: low-chroma grounded `secondaryContainer`
+    // Monochrome M3 camera accent hierarchy, all white/neutral:
+    // 1. Shutter core: white record/focal accent (`expressiveVividAccent` / `M3VideoRecordAccent`)
+    // 2. Shutter outer Photon orbit: white luminous ring (`primary` / `error`)
+    // 3. Bottom mode active pill: neutral tonal `secondaryContainer`
     val outerRingColor by animateColorAsState(
         targetValue = when {
             captureMode == CaptureMode.VIDEO && isVideoRecording -> {
@@ -670,7 +670,7 @@ internal fun M3CaptureButton(
     val hasCustomImage = useCustomAppearance && customStyle == CaptureButtonStyle.IMAGE && customImage != null
     val innerColor by animateColorAsState(
         targetValue = when {
-            captureMode == CaptureMode.VIDEO -> M3VideoRecordRed
+            captureMode == CaptureMode.VIDEO -> M3VideoRecordAccent
             useCustomAppearance && customStyle == CaptureButtonStyle.COLOR -> Color(customColor)
             else -> colorScheme.expressiveVividAccent
         },

@@ -427,16 +427,16 @@ internal fun M3ZoomControlBar(
                     mainCamera = mainCamera,
                     displayMode = displayMode,
                     onZoomChange = { stop ->
+                        val targetStop = if (customZoomStop != null && stop == customZoomStop) originalStopRatio else stop
                         if (frontZoomRatio == null || abs(stop - frontZoomRatio) > 0.01f) {
-                            val targetStop = if (customZoomStop != null && stop == customZoomStop) originalStopRatio else stop
                             onZoomStopClick(targetStop)
                         }
                         customZoomStop = null
                         replacedStopIndex = -1
-                        // Keep the curved dial open with its pointer on the tapped stop.
-                        if (dialState != null) {
-                            isContinuousZooming = true
-                            isDialMode = true
+                        // When the curved dial is already open, move its pointer to the tapped
+                        // stop and keep the dial from auto-closing early.
+                        if (dialState != null && isDialMode) {
+                            internalZoomRatio = targetStop
                             lastInteractionTime = System.currentTimeMillis()
                         }
                     },

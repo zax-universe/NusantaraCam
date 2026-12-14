@@ -614,9 +614,9 @@ internal fun M3ParameterControlBody(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        Color(0xFF64B5F6),
-                                        Color(0xFFFFF8E1),
-                                        Color(0xFFFFB74D)
+                                        Color.White.copy(alpha = 0.35f),
+                                        Color.White,
+                                        Color.White.copy(alpha = 0.55f)
                                     )
                                 )
                             )

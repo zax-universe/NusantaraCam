@@ -110,6 +110,7 @@ internal fun CameraBottomControlsLayout(
         val height = constraints.maxHeight
         val clearance = CameraControlsLayoutDefaults.CaptureClearance.roundToPx()
         val barGap = CameraControlsLayoutDefaults.BarSpacing.roundToPx()
+        val dialGap = 8.dp.roundToPx()
         val captureTop = height - capture.height
         val previewBottom = viewfinderBottom.roundToPx().coerceAtMost(height)
 
@@ -138,7 +139,11 @@ internal fun CameraBottomControlsLayout(
             capture.placeRelative((width - capture.width) / 2, captureTop, zIndex = 1f)
             parameters.placeRelative((width - parameters.width) / 2, parameterTop)
             ruler.placeRelative((width - ruler.width) / 2, rulerTop)
-            dial.placeRelative((width - dial.width) / 2, (zoomTop - dial.height).coerceAtLeast(0), zIndex = 0.5f)
+            dial.placeRelative(
+                (width - dial.width) / 2,
+                (zoomTop - dial.height - dialGap).coerceAtLeast(0),
+                zIndex = 0.5f
+            )
             zoom.placeRelative((width - zoom.width) / 2, zoomTop, zIndex = 2f)
         }
     }

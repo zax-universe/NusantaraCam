@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.hinnka.mycamera.data.CameraUiStyle
+import com.hinnka.mycamera.ui.theme.LocalCameraUiStyle
 import com.hinnka.mycamera.utils.PLog
 
 private const val TAG = "LevelIndicatorOverlay"
@@ -52,8 +54,13 @@ fun LevelIndicatorOverlay(
         label = "rotation"
     )
 
+    val isM3Ui = LocalCameraUiStyle.current == CameraUiStyle.MATERIAL3
     val lineColor by animateColorAsState(
-        targetValue = if (isLevel) Color(0xFF00FF00) else Color.White.copy(alpha = 0.8f),
+        targetValue = when {
+            isLevel && isM3Ui -> Color.White
+            isLevel -> Color(0xFF00FF00)
+            else -> Color.White.copy(alpha = 0.8f)
+        },
         animationSpec = tween(durationMillis = 300),
         label = "color"
     )

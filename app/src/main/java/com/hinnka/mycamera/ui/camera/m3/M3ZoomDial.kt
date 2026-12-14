@@ -66,8 +66,11 @@ internal const val M3ZoomDialRadiusFraction = 0.74f
 /** Degrees of dial rotation per natural-log unit of zoom (zoom is spaced logarithmically along the arc). */
 internal const val M3ZoomDialDegreesPerLn = 42f
 
-/** The dial is taller than any screen area it can cover; the part below the screen is simply off-screen. */
-private val M3ZoomDialHeight = 420.dp
+/**
+ * Height of the dial's visible arc region. The arc is drawn at the top of the composable, so keeping
+ * this close to the arc's own extent makes the dial hug the zoom buttons instead of floating high.
+ */
+private val M3ZoomDialHeight = 180.dp
 
 private const val VisibleHalfSpanDegrees = 52f
 private const val ReadoutHideLabelDegrees = 11f

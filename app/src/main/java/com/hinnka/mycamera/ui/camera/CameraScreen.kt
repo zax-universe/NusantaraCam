@@ -1606,13 +1606,13 @@ fun CameraScreen(
 
                     LensSwitchTransitionOverlay(lensSwitchTransition, Modifier.fillMaxSize())
 
-                    // Live photo screen flash overlay (front camera): white or
-                    // warm cream (#FFC98A) at full brightness.
+                    // Live photo screen flash overlay (front camera): white, with a warm cream
+                    // (#FFC98A) variant kept only for the classic UI.
                     viewModel.liveFlashOverlayWarm?.let { warm ->
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(if (warm) Color(0xFFFFC98A) else Color.White)
+                                .background(if (warm && !isM3Ui) Color(0xFFFFC98A) else Color.White)
                         )
                     }
 

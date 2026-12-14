@@ -1,15 +1,12 @@
 package com.hinnka.mycamera.ui.theme
 
 import android.content.Context
-import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -20,32 +17,56 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Strict Material 3 Expressive Dark Color System (https://m3.material.io/styles/color/roles).
+ * Material 3 camera color system.
  *
- * Uses perceptually uniform OKLCH tonal derivation for seed colors and supports Android 12+
- * Material You [dynamicDarkColorScheme]. Surfaces intentionally carry subtle chromatic warmth
- * (never pure `#000000`) so layered tonal containers establish hierarchy without wireframe borders.
+ * The camera chrome is strictly monochrome: pure white accents on black surfaces. Seed and dynamic
+ * color inputs are intentionally ignored so no green/red/blue/yellow tints leak into the viewfinder UI.
  */
+@Suppress("UNUSED_PARAMETER")
 fun buildM3DarkColorScheme(
     context: Context,
     seedColor: Color,
     useDynamicColor: Boolean
-): ColorScheme {
-    if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val dynamic = dynamicDarkColorScheme(context)
-        // Ensure surface hierarchy has clear tonal lift above pure black even on low-chroma wallpapers
-        val surface = if (dynamic.surface.luminance() < 0.008f) {
-            lerp(dynamic.surface, dynamic.primaryContainer, 0.14f)
-        } else {
-            dynamic.surface
-        }
-        return dynamic.copy(
-            background = surface,
-            surface = surface,
-        )
-    }
-    return buildSeedM3DarkColorScheme(seedColor)
-}
+): ColorScheme = MonochromeM3DarkColorScheme
+
+private val MonochromeM3DarkColorScheme = darkColorScheme(
+    primary = Color.White,
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFF262626),
+    onPrimaryContainer = Color.White,
+    inversePrimary = Color.White,
+    secondary = Color.White,
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF262626),
+    onSecondaryContainer = Color.White,
+    tertiary = Color.White,
+    onTertiary = Color.Black,
+    tertiaryContainer = Color(0xFF262626),
+    onTertiaryContainer = Color.White,
+    background = Color.Black,
+    onBackground = Color.White,
+    surface = Color.Black,
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1C),
+    onSurfaceVariant = Color(0xFFB8B8B8),
+    surfaceTint = Color.White,
+    inverseSurface = Color.White,
+    inverseOnSurface = Color.Black,
+    error = Color.White,
+    onError = Color.Black,
+    errorContainer = Color(0xFF262626),
+    onErrorContainer = Color.White,
+    outline = Color(0xFF8C8C8C),
+    outlineVariant = Color(0xFF303030),
+    scrim = Color.Black,
+    surfaceBright = Color(0xFF2E2E2E),
+    surfaceDim = Color(0xFF0C0C0C),
+    surfaceContainer = Color(0xFF161616),
+    surfaceContainerHigh = Color(0xFF1E1E1E),
+    surfaceContainerHighest = Color(0xFF262626),
+    surfaceContainerLow = Color(0xFF0F0F0F),
+    surfaceContainerLowest = Color(0xFF050505),
+)
 
 fun buildSeedM3DarkColorScheme(seedColor: Color): ColorScheme {
     val seedOklch = seedColor.toOklch()
@@ -140,19 +161,14 @@ fun buildSeedM3DarkColorScheme(seedColor: Color): ColorScheme {
 }
 
 /**
- * High-impact Expressive accent derived from the active [ColorScheme.primary] for focal CTAs
- * (Expressive shutter core and primary full-width Quick Settings action pill).
+ * Focal CTA accent for the monochrome M3 camera. Always white so the shutter core and primary
+ * action pills stay within the black-and-white palette.
  */
 val ColorScheme.expressiveVividAccent: Color
-    get() {
-        val base = primary.toOklch()
-        val hue = if (base.c < 0.015f) 32f else base.h
-        val vividChroma = maxOf(base.c * 1.45f, 0.16f).coerceAtMost(0.22f)
-        return oklchToSrgbInGamut(l = 0.64f, c = vividChroma, hDeg = hue)
-    }
+    get() = Color.White
 
 val ColorScheme.onExpressiveVividAccent: Color
-    get() = ensureContrast(Color(0xFF1A0D07), expressiveVividAccent, preferDark = true)
+    get() = Color.Black
 
 /** Expressive tinted canvas color for M3 camera & full-screen chrome. */
 val m3CanvasBackground: Color
