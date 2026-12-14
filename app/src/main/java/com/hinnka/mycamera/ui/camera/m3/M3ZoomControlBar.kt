@@ -395,7 +395,10 @@ internal fun M3ZoomControlBar(
                     color = colorScheme.primary,
                     strokeWidth = 2.dp
                 )
-            } else if (isContinuousZooming && !isDialMode) {
+            } else if (isContinuousZooming && isDialMode) {
+                // The curved dial is drawn in its own layer; keep this strip empty so it stays the touch target.
+                Box(modifier = Modifier.fillMaxSize())
+            } else if (isContinuousZooming) {
                 M3ContinuousZoomRuler(
                     zoomRatio = frontZoomRatio ?: internalZoomRatio,
                     minZoom = minZoom,
@@ -433,12 +436,6 @@ internal fun M3ZoomControlBar(
                         }
                         customZoomStop = null
                         replacedStopIndex = -1
-                        // Keep the curved dial open with its pointer on the tapped stop.
-                        if (dialState != null) {
-                            isContinuousZooming = true
-                            isDialMode = true
-                            lastInteractionTime = System.currentTimeMillis()
-                        }
                     },
                     onLensSwitch = onLensSwitch
                 )
