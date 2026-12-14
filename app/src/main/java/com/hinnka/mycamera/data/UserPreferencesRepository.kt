@@ -104,6 +104,21 @@ enum class CameraUiStyle {
 class UserPreferencesRepository(private val context: Context) {
     init {
         RawTuningConfiguration.initialize(context.applicationContext)
+        // One-time migration: NSC defaults to the black-and-white Material 3 theme
+        // (no dynamic color, white accent) and skips the UI-style onboarding entirely.
+        PreferencesState.scope.launch {
+            runCatching {
+                if (!latest().nscM3ThemeMigrated) {
+                    update {
+                        uiStyle = CameraUiStyle.MATERIAL3
+                        useDynamicColor = false
+                        accentColor = com.hinnka.mycamera.model.AppAppearance.DEFAULT_ACCENT_COLOR
+                        uiStyleOnboardingCompleted = true
+                        nscM3ThemeMigrated = true
+                    }
+                }
+            }
+        }
     }
 
     val userPreferences: Flow<UserPreferences> = context.dataStore.data

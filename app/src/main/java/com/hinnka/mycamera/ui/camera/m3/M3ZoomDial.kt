@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.TextMeasurer
@@ -125,16 +124,16 @@ internal fun M3ZoomDial(
         val textMeasurer = rememberTextMeasurer()
         val baseStyle = MaterialTheme.typography.labelMedium.tabularNumerals()
         val readoutStyle = remember(baseStyle) {
-            baseStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        }
-        val readoutSubStyle = remember(baseStyle) {
-            baseStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.62f))
-        }
-        val stopStyle = remember(baseStyle) {
             baseStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
+        val readoutSubStyle = remember(baseStyle) {
+            baseStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.62f))
+        }
+        val stopStyle = remember(baseStyle) {
+            baseStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        }
         val stopSubStyle = remember(baseStyle) {
-            baseStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
+            baseStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.5f))
         }
 
         Box(
@@ -244,7 +243,11 @@ private fun DrawScope.drawZoomDial(
     fun degreesFor(ln: Float): Float = (ln - curLn) * degPerLn
     fun fadeFor(degrees: Float): Float = (1f - 0.65f * (abs(degrees) / 42f)).coerceIn(0.25f, 1f)
 
-    val tickOuter = radius - 13.dp.toPx()
+    // Consistent tick hierarchy: minor < whole-number < lens stop.
+    val tickMinorLength = 6.dp.toPx()
+    val tickWholeLength = 10.dp.toPx()
+    val tickStopLength = 16.dp.toPx()
+    val tickOuter = radius - 12.dp.toPx()
 
     fun drawTick(ln: Float, length: Float, widthPx: Float, alpha: Float) {
         val deg = degreesFor(ln)
@@ -276,7 +279,7 @@ private fun DrawScope.drawZoomDial(
         val t = minLn + i * stepLn
         if (t > hiLn + 1e-4f) break
         if (markerLns.none { abs(it - t) < 0.02f }) {
-            drawTick(t, length = 8.dp.toPx(), widthPx = 1.2.dp.toPx(), alpha = 0.42f)
+            drawTick(t, length = tickMinorLength, widthPx = 1.dp.toPx(), alpha = 0.4f)
         }
         i++
     }
@@ -285,26 +288,24 @@ private fun DrawScope.drawZoomDial(
     wholeNumbers.forEach { n ->
         val deg = degreesFor(ln(n))
         if (abs(deg) <= VisibleHalfSpanDegrees) {
-            drawTick(ln(n), length = 13.dp.toPx(), widthPx = 1.6.dp.toPx(), alpha = 0.62f)
+            drawTick(ln(n), length = tickWholeLength, widthPx = 1.5.dp.toPx(), alpha = 0.6f)
         }
     }
 
-    // Stops: long tick + rotated label along the arc.
-    val labelRadius = radius - 62.dp.toPx()
+    // Stops: long tick + upright label just above the tick end.
+    val labelRadius = tickOuter - tickStopLength - 14.dp.toPx()
     stops.forEach { stop ->
         val stopLn = ln(stop)
         val deg = degreesFor(stopLn)
         if (abs(deg) > VisibleHalfSpanDegrees) return@forEach
-        drawTick(stopLn, length = 18.dp.toPx(), widthPx = 2.dp.toPx(), alpha = 0.95f)
+        drawTick(stopLn, length = tickStopLength, widthPx = 2.dp.toPx(), alpha = 0.95f)
         if (abs(deg) < ReadoutHideLabelDegrees) return@forEach
 
         val fade = fadeFor(deg)
         val (primary, secondary) = dialTexts(stop, state.mainCamera, state.displayMode, forStopLabel = true)
         val labelCenter = polar(labelRadius, deg)
-        withTransform({ rotate(degrees = deg, pivot = labelCenter) }) {
-            drawCenteredText(textMeasurer, primary, stopStyle, labelCenter.copy(y = labelCenter.y - 9.dp.toPx()), fade)
-            drawCenteredText(textMeasurer, secondary, stopSubStyle, labelCenter.copy(y = labelCenter.y + 9.dp.toPx()), fade)
-        }
+        drawCenteredText(textMeasurer, primary, stopStyle, labelCenter.copy(y = labelCenter.y - 7.dp.toPx()), fade)
+        drawCenteredText(textMeasurer, secondary, stopSubStyle, labelCenter.copy(y = labelCenter.y + 7.dp.toPx()), fade)
     }
 
     // Fixed pointer at the top centre.
@@ -318,8 +319,8 @@ private fun DrawScope.drawZoomDial(
 
     // Current value under the pointer.
     val (readout, readoutSub) = dialTexts(zoom, state.mainCamera, state.displayMode, forStopLabel = false)
-    drawCenteredText(textMeasurer, readout, readoutStyle, Offset(center.x, 46.dp.toPx()), 1f)
-    drawCenteredText(textMeasurer, readoutSub, readoutSubStyle, Offset(center.x, 66.dp.toPx()), 1f)
+    drawCenteredText(textMeasurer, readout, readoutStyle, Offset(center.x, 30.dp.toPx()), 1f)
+    drawCenteredText(textMeasurer, readoutSub, readoutSubStyle, Offset(center.x, 46.dp.toPx()), 1f)
 }
 
 private fun DrawScope.drawCenteredText(
