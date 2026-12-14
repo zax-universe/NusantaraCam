@@ -5,6 +5,10 @@
     <uses-sdk tools:overrideLibrary="androidx.heifwriter" />
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Legacy storage for crash reports into public Download on Android 8/9 only. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
