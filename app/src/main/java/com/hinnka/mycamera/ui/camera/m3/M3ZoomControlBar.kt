@@ -10,7 +10,8 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -84,6 +88,7 @@ import com.hinnka.mycamera.viewmodel.CameraViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.PI
 import kotlin.math.ln
 
 internal val M3ZoomBarHeight = 36.dp
@@ -106,6 +111,7 @@ internal fun M3ZoomControlBar(
     trailingAction: (@Composable () -> Unit)? = null,
     horizontalInset: Dp = 24.dp,
     floatingOverPreview: Boolean = true,
+    dialState: M3ZoomDialState? = null,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -140,6 +146,8 @@ internal fun M3ZoomControlBar(
     var lastInteractionTime by remember { mutableLongStateOf(0L) }
     var internalZoomRatio by remember { mutableFloatStateOf(zoomRatio) }
     var isDragging by remember { mutableStateOf(false) }
+    // True when the continuous zoom UI is the curved dial (swipe up) instead of the straight ruler (swipe sideways).
+    var isDialMode by remember { mutableStateOf(false) }
     var customZoomStop by remember { mutableStateOf<Float?>(null) }
     var replacedStopIndex by remember { mutableIntStateOf(-1) }
     var originalStopRatio by remember { mutableFloatStateOf(0f) }
@@ -147,6 +155,7 @@ internal fun M3ZoomControlBar(
     fun closeContinuousZoomBar() {
         if (!isContinuousZooming) return
         isContinuousZooming = false
+        isDialMode = false
         val settlement = settleContinuousZoomStop(zoomStops = zoomStops, zoomRatio = internalZoomRatio)
         customZoomStop = settlement.customZoomStop.takeIf { frontCamera == null }
         replacedStopIndex = settlement.replacedStopIndex
@@ -177,10 +186,56 @@ internal fun M3ZoomControlBar(
     }
     LaunchedEffect(isContinuousZooming, lastInteractionTime, isDragging, viewModel.isZooming) {
         if (isContinuousZooming && !isDragging && !viewModel.isZooming) {
-            delay(2000)
+            delay(if (isDialMode) 2500 else 2000)
             if (isContinuousZooming && !isDragging && !viewModel.isZooming) {
                 closeContinuousZoomBar()
             }
+        }
+    }
+
+    // Rotating the dial by dx pixels along its edge changes the zoom by the matching angle.
+    fun applyDialDrag(dx: Float, dialWidthPx: Float) {
+        if (dx == 0f || dialWidthPx <= 0f) return
+        lastInteractionTime = System.currentTimeMillis()
+        val radiusPx = dialWidthPx * M3ZoomDialRadiusFraction
+        val degrees = (dx / radiusPx) * (180f / PI.toFloat())
+        val lnDelta = -degrees / M3ZoomDialDegreesPerLn
+        val newZoom = (internalZoomRatio * exp(lnDelta.toDouble()).toFloat()).coerceIn(minZoom, maxZoom)
+        internalZoomRatio = newZoom
+        onZoomChange(newZoom)
+    }
+
+    if (dialState != null) {
+        val dialZoom = frontZoomRatio ?: internalZoomRatio
+        val dialVisible = isContinuousZooming && isDialMode
+        val dialStops = if (frontZoomRatio != null) includeCurrentZoomStop(zoomStops, frontZoomRatio) else zoomStops
+        SideEffect {
+            dialState.zoomRatio = dialZoom
+            dialState.minZoom = minZoom
+            dialState.maxZoom = maxZoom
+            dialState.stops = dialStops
+            dialState.mainCamera = mainCamera
+            dialState.displayMode = displayMode
+            dialState.visible = dialVisible
+            dialState.onInteraction = { lastInteractionTime = System.currentTimeMillis() }
+            dialState.onDragStart = {
+                isDragging = true
+                customZoomStop = null
+                replacedStopIndex = -1
+                lastInteractionTime = System.currentTimeMillis()
+            }
+            dialState.onDrag = { dx, widthPx -> applyDialDrag(dx, widthPx) }
+            dialState.onDragEnd = {
+                isDragging = false
+                lastInteractionTime = System.currentTimeMillis()
+            }
+            dialState.onDismiss = {
+                isDragging = false
+                closeContinuousZoomBar()
+            }
+        }
+        DisposableEffect(dialState) {
+            onDispose { dialState.visible = false }
         }
     }
 
@@ -189,48 +244,91 @@ internal fun M3ZoomControlBar(
             .fillMaxWidth()
             .padding(horizontal = horizontalInset)
             .height(M3ZoomBarHeight)
-            .pointerInput(isCameraReady, minZoom, maxZoom, zoomStops, frontCamera?.cameraId) {
+            .pointerInput(isCameraReady, minZoom, maxZoom, zoomStops, frontCamera?.cameraId, dialState) {
                 if (!isCameraReady) return@pointerInput
-                var dragAccumulated = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        dragAccumulated = 0f
-                        isDragging = true
-                        customZoomStop = null
-                        replacedStopIndex = -1
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        if (!isContinuousZooming) {
-                            dragAccumulated += dragAmount
-                            if (abs(dragAccumulated) > 10.dp.toPx()) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val slop = viewConfiguration.touchSlop
+                    val dialWidthPx = size.width + 2 * horizontalInset.toPx()
+                    var total = Offset.Zero
+                    // 0 = undecided, 1 = straight ruler (sideways), 2 = curved dial (upward), -1 = ignored
+                    var intent = 0
+                    var dragAccumulated = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            when (intent) {
+                                1 -> {
+                                    val shouldClose = isContinuousZooming && !viewModel.isZooming
+                                    isDragging = false
+                                    lastInteractionTime = System.currentTimeMillis()
+                                    if (shouldClose) closeContinuousZoomBar()
+                                }
+                                2 -> {
+                                    // Keep the dial open for a moment so it can be grabbed again.
+                                    isDragging = false
+                                    lastInteractionTime = System.currentTimeMillis()
+                                }
+                            }
+                            break
+                        }
+                        val delta = change.positionChange()
+                        if (intent == 0) {
+                            if (change.isConsumed) break
+                            total += delta
+                            if (total.getDistance() <= slop) continue
+                            val horizontal = abs(total.x) >= abs(total.y)
+                            val dialOpen = isContinuousZooming && isDialMode
+                            intent = when {
+                                dialOpen && horizontal -> 2
+                                dialOpen -> {
+                                    if (total.y > 0f) {
+                                        isDragging = false
+                                        closeContinuousZoomBar()
+                                    }
+                                    -1
+                                }
+                                horizontal -> 1
+                                total.y < 0f && dialState != null -> 2
+                                else -> -1
+                            }
+                            if (intent == -1) break
+                            isDragging = true
+                            customZoomStop = null
+                            replacedStopIndex = -1
+                            dragAccumulated = 0f
+                            if (intent == 2) {
+                                isDialMode = true
                                 isContinuousZooming = true
                             }
                         }
-                        if (isContinuousZooming) {
-                            change.consume()
-                            lastInteractionTime = System.currentTimeMillis()
-                            val sensitivity = 0.002f
-                            val newZoom = (internalZoomRatio * exp(-dragAmount.toDouble() * sensitivity).toFloat())
-                                .coerceIn(minZoom, maxZoom)
-                            internalZoomRatio = newZoom
-                            onZoomChange(newZoom)
+                        when (intent) {
+                            1 -> {
+                                if (!isContinuousZooming) {
+                                    dragAccumulated += delta.x
+                                    if (abs(dragAccumulated) > 10.dp.toPx()) {
+                                        isDialMode = false
+                                        isContinuousZooming = true
+                                    }
+                                }
+                                if (isContinuousZooming) {
+                                    change.consume()
+                                    lastInteractionTime = System.currentTimeMillis()
+                                    val sensitivity = 0.002f
+                                    val newZoom = (internalZoomRatio * exp(-delta.x.toDouble() * sensitivity).toFloat())
+                                        .coerceIn(minZoom, maxZoom)
+                                    internalZoomRatio = newZoom
+                                    onZoomChange(newZoom)
+                                }
+                            }
+                            2 -> {
+                                change.consume()
+                                applyDialDrag(delta.x, dialWidthPx)
+                            }
                         }
-                    },
-                    onDragEnd = {
-                        val shouldClose = isContinuousZooming && !viewModel.isZooming
-                        isDragging = false
-                        dragAccumulated = 0f
-                        lastInteractionTime = System.currentTimeMillis()
-                        if (shouldClose) closeContinuousZoomBar()
-                    },
-                    onDragCancel = {
-                        val shouldClose = isContinuousZooming && !viewModel.isZooming
-                        isDragging = false
-                        dragAccumulated = 0f
-                        lastInteractionTime = System.currentTimeMillis()
-                        if (shouldClose) closeContinuousZoomBar()
                     }
-                )
+                }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -297,6 +395,9 @@ internal fun M3ZoomControlBar(
                     color = colorScheme.primary,
                     strokeWidth = 2.dp
                 )
+            } else if (isContinuousZooming && isDialMode) {
+                // The curved dial is drawn in its own layer; keep this strip empty so it stays the touch target.
+                Box(modifier = Modifier.fillMaxSize())
             } else if (isContinuousZooming) {
                 M3ContinuousZoomRuler(
                     zoomRatio = frontZoomRatio ?: internalZoomRatio,

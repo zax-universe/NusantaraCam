@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -106,6 +107,9 @@ internal fun M3ParameterBar(
 ) {
     val items = cameraParameterItems(state)
     val isTitleOnly = items.all { it.value == null }
+    // Floating over the preview: square corners and edge-to-edge, matching the square viewfinder.
+    val stripShape = if (floatingOverPreview) RectangleShape else M3CameraShapeTokens.ParameterStripShape
+    val stripInset = if (floatingOverPreview) 0.dp else horizontalInset
 
     Box(
         modifier = modifier
@@ -113,13 +117,13 @@ internal fun M3ParameterBar(
             .padding(
                 top = if (floatingOverPreview) 2.dp else 10.dp,
                 bottom = 2.dp,
-                start = horizontalInset,
-                end = horizontalInset
+                start = stripInset,
+                end = stripInset
             )
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().glassSurface(M3CameraShapeTokens.ParameterStripShape),
-            shape = M3CameraShapeTokens.ParameterStripShape,
+            modifier = Modifier.fillMaxWidth().glassSurface(stripShape),
+            shape = stripShape,
             color = Color.Transparent,
             contentColor = Color.White
         ) {

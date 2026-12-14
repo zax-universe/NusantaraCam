@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -56,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -100,7 +100,6 @@ import com.hinnka.mycamera.ui.camera.cycleVideoResolution
 import com.hinnka.mycamera.ui.camera.defaultResetValue
 import com.hinnka.mycamera.ui.components.RawDcpLensOption
 import com.hinnka.mycamera.ui.icons.AppIcons
-import com.hinnka.mycamera.ui.theme.M3CameraShapeTokens
 import com.hinnka.mycamera.ui.theme.M3Motion
 import com.hinnka.mycamera.ui.theme.tabularNumerals
 import com.hinnka.mycamera.video.CaptureMode
@@ -275,7 +274,7 @@ internal fun M3CameraLayout(
         val width = maxWidth
         val height = maxHeight
         val topBarBottom = topSafeInset + M3TopBarHeight
-        val horizontalMargin = if (isXpan) M3XpanSideReservedWidth else 8.dp
+        val horizontalMargin = if (isXpan) M3XpanSideReservedWidth else 0.dp
         val maxCardWidth = (width - horizontalMargin * 2).coerceAtLeast(1.dp)
         val preferredTop = topBarBottom + M3TopBarViewfinderGap
         // Precompute a fixed shutter lift solely from screen geometry so the shutter never shifts
@@ -284,7 +283,7 @@ internal fun M3CameraLayout(
             screenWidth = width,
             screenHeight = height,
             referenceViewfinderTop = preferredTop,
-            referenceHorizontalMargin = 8.dp,
+            referenceHorizontalMargin = 0.dp,
             collapsedDockHeight = M3CaptureDockCollapsedHeight,
             referenceBelowBarHeight = M3ParameterBarHeight + 12.dp,
             baseModeGap = M3ModeSwitcherTopSpacing
@@ -301,6 +300,8 @@ internal fun M3CameraLayout(
         val maxCardHeight = when {
             isXpan -> (height - preferredTop - CameraControlsLayoutDefaults.XpanViewfinderClearance)
                 .coerceAtLeast(1.dp)
+            // Video: keep the preview full-width (no side bezel); controls float over its lower part.
+            isVideoMode -> (height - preferredTop).coerceAtLeast(1.dp)
             isTallOverlayLayout -> maxTallHeight
             else -> availableAboveDock
         }
@@ -311,6 +312,8 @@ internal fun M3CameraLayout(
 
         val viewfinderTop = when {
             isXpan -> preferredTop
+            // Video: sit right below the top bar instead of being pushed down toward the mode switcher.
+            isVideoMode -> preferredTop
             !isTallOverlayLayout -> preferredTop
             // Tall preview (e.g. 16:9): stays below top bar when it fits, bottom anchored cleanly above mode switcher.
             // Ultra-tall preview (e.g. 21:9): extends upward without avoiding top safe area, keeping a clean 12dp top margin.
@@ -318,10 +321,8 @@ internal fun M3CameraLayout(
         }
         val viewfinderBottom = viewfinderTop + viewfinderHeight
         val viewfinderTopOverlayPadding = (topBarBottom - viewfinderTop).coerceAtLeast(0.dp)
-        val viewfinderShape = RoundedCornerShape(
-            if (isXpan) M3CameraShapeTokens.XpanViewfinderCornerRadius
-            else M3CameraShapeTokens.ViewfinderCornerRadius
-        )
+        // Square, edge-to-edge viewfinder: no rounded corners and no bezel gap around the preview.
+        val viewfinderShape = RectangleShape
         // Determine whether parameter/zoom bars float inside the preview or sit on the M3 canvas below
         val spaceBelowPreview = (height - effectiveDockCollapsedHeight - CameraControlsLayoutDefaults.CaptureClearance - viewfinderBottom)
         val estimatedParameterBarHeight = if (isProShootingMode) M3ParameterBarHeight + 12.dp else 0.dp
@@ -591,10 +592,12 @@ internal fun M3CameraLayout(
             )
         }
 
+        val zoomDialState = remember { M3ZoomDialState() }
         CameraBottomControlsLayout(
             viewfinderBottom = viewfinderTop + viewfinderHeight,
             capturePlacement = capturePlacement,
             modifier = Modifier.fillMaxSize(),
+            zoomDial = { M3ZoomDial(state = zoomDialState) },
             zoomBar = {
                 if (!showShootingControls || isXpan || showControlsSheet) {
                     SideEffect { onZoomBarBoundsChanged(null) }
@@ -638,6 +641,7 @@ internal fun M3CameraLayout(
                             } else null,
                             horizontalInset = if (zoomFloatsOverPreview) floatingControlInset else 16.dp,
                             floatingOverPreview = zoomFloatsOverPreview,
+                            dialState = zoomDialState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { coordinates ->

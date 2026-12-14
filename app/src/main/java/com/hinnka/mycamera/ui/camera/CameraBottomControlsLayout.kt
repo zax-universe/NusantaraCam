@@ -91,7 +91,8 @@ internal fun CameraBottomControlsLayout(
     parameterBar: @Composable () -> Unit,
     captureControls: @Composable () -> Unit,
     capturePlacement: CameraCapturePlacement,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    zoomDial: @Composable () -> Unit = {}
 ) {
     Layout(
         modifier = modifier,
@@ -100,10 +101,11 @@ internal fun CameraBottomControlsLayout(
             Box(contentAlignment = Alignment.Center) { parameterRuler() }
             Box(contentAlignment = Alignment.Center) { parameterBar() }
             Box(contentAlignment = Alignment.Center) { captureControls() }
+            Box(contentAlignment = Alignment.Center) { zoomDial() }
         }
     ) { measurables, constraints ->
         val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val (zoom, ruler, parameters, capture) = measurables.map { it.measure(looseConstraints) }
+        val (zoom, ruler, parameters, capture, dial) = measurables.map { it.measure(looseConstraints) }
         val width = constraints.maxWidth
         val height = constraints.maxHeight
         val clearance = CameraControlsLayoutDefaults.CaptureClearance.roundToPx()
@@ -131,10 +133,12 @@ internal fun CameraBottomControlsLayout(
             } else {
                 minOf(previewBottom - clearance, rulerTop - barGap) - zoom.height
             }
-            capture.placeRelative((width - capture.width) / 2, captureTop)
+            // The zoom dial (when open) covers the bars but stays under the shutter and the zoom strip.
+            capture.placeRelative((width - capture.width) / 2, captureTop, zIndex = 1f)
             parameters.placeRelative((width - parameters.width) / 2, parameterTop)
             ruler.placeRelative((width - ruler.width) / 2, rulerTop)
-            zoom.placeRelative((width - zoom.width) / 2, zoomTop)
+            dial.placeRelative((width - dial.width) / 2, zoomTop, zIndex = 0.5f)
+            zoom.placeRelative((width - zoom.width) / 2, zoomTop, zIndex = 2f)
         }
     }
 }
