@@ -2,7 +2,7 @@
 
 [English](./README_EN.md) | [简体中文](./README_CN.md) | [日本語](./README_JA.md)
 
-NSC adalah aplikasi kamera dan pengolah foto/video untuk Android. Aplikasi ini menggunakan Camera2 untuk capture, Jetpack Compose untuk antarmuka, dan pemrosesan GPU untuk sejumlah alur gambar. Nama proyek Gradle adalah `AzxCam`; label aplikasi default adalah `NSC`.
+NSC adalah aplikasi kamera dan pengolah foto/video untuk Android. Aplikasi ini menggunakan Camera2 untuk capture, Jetpack Compose untuk antarmuka, dan pemrosesan GPU untuk sejumlah alur gambar. Nama proyek Gradle adalah `NusantaraCam`; label aplikasi default adalah `NSC`.
 
 Fitur yang tersedia bergantung pada kemampuan kamera, sensor, codec, versi Android, dan varian aplikasi. Perangkat harus memiliki kamera; autofocus bersifat opsional. Aplikasi menyertakan native library untuk `arm64-v8a`.
 
