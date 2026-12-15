@@ -4913,7 +4913,7 @@ class Camera2Controller(private val context: Context) {
         return request.takeIf {
             request.builder === previewRequestBuilder &&
                 request.scalerCrop == request.builder.get(CaptureRequest.SCALER_CROP_REGION) &&
-                request.zoomRatio == request.builder.get(CaptureRequest.CONTROL_ZOOM_RATIO)
+                request.zoomRatio == captureControlZoomRatioKey?.let(request.builder::get)
         }
     }
 
@@ -5226,7 +5226,7 @@ class Camera2Controller(private val context: Context) {
                 "RAW_CROP_TRACE stage=CAMERA2_REQUEST isRaw=$isRawCapture " +
                     "selectedCamera=${currentState.currentCameraId} openCamera=${getActiveOpenCameraId()} " +
                     "physicalOutput=$activeOutputPhysicalCameraId stateZoom=${currentState.zoomRatio} " +
-                    "requestZoom=${builder.get(CaptureRequest.CONTROL_ZOOM_RATIO)} " +
+                    "requestZoom=${captureControlZoomRatioKey?.let(builder::get)} " +
                     "requestScalerCrop=${builder.get(CaptureRequest.SCALER_CROP_REGION)} " +
                     "requestDistortion=${builder.get(CaptureRequest.DISTORTION_CORRECTION_MODE)}"
             )
@@ -6086,7 +6086,7 @@ class Camera2Controller(private val context: Context) {
         try {
             val characteristics = resolveZoomRequestCharacteristics(openCameraId)
             val camera = state.getCurrentCameraInfo()
-            val zoomRatioRange = characteristics.readMetadataOrNull(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+            val zoomRatioRange = controlZoomRatioRangeKey?.let { characteristics.readMetadataOrNull(it) }
             val activeRect = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
 
             applyZoomRequestSettings(
@@ -6143,7 +6143,7 @@ class Camera2Controller(private val context: Context) {
             val focalLength = Xiaomi17UltraOpticalZoom.requestedFocalLengthMm(camera, zoomRatio)
             Xiaomi17UltraOpticalZoom.applyFocalLength(builder, focalLength)
             if (focalLength != null) {
-                zoomRatioRange?.let { builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, 1f) }
+                zoomRatioRange?.let { captureControlZoomRatioKey?.let { key -> builder.set(key, 1f) } }
                 // Let Camera2 use the full active array in the request's distortion coordinate space.
                 builder.set(CaptureRequest.SCALER_CROP_REGION, null)
                 return
@@ -6151,7 +6151,7 @@ class Camera2Controller(private val context: Context) {
         }
 
         if (shouldUseControlZoomRatio(zoomRatioRange)) {
-            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRatio)
+            captureControlZoomRatioKey?.let { builder.set(it, zoomRatio) }
             return
         }
 
@@ -6159,7 +6159,7 @@ class Camera2Controller(private val context: Context) {
         if (zoomRatio <= 1f && !resetCropAtUnitZoom) return
 
         zoomRatioRange?.let {
-            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, 1f)
+            captureControlZoomRatioKey?.let { key -> builder.set(key, 1f) }
         }
         builder.set(CaptureRequest.SCALER_CROP_REGION, buildCenteredCropRegion(activeRect, zoomRatio))
     }
@@ -7390,7 +7390,7 @@ class Camera2Controller(private val context: Context) {
         val openCameraId = getActiveOpenCameraId().takeIf { it.isNotEmpty() } ?: return null
         val characteristics = resolveZoomRequestCharacteristics(openCameraId)
         val activeRect = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return null
-        val zoomRatioRange = characteristics.readMetadataOrNull(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+        val zoomRatioRange = controlZoomRatioRangeKey?.let { characteristics.readMetadataOrNull(it) }
         val zoomMode = if (shouldUseControlZoomRatio(zoomRatioRange)) {
             PreviewMeteringZoomMode.POST_ZOOM_ACTIVE_ARRAY
         } else {
@@ -7533,7 +7533,7 @@ class Camera2Controller(private val context: Context) {
 
         try {
             val characteristics = resolveZoomRequestCharacteristics(openCameraId)
-            val zoomRatioRange = characteristics.readMetadataOrNull(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+            val zoomRatioRange = controlZoomRatioRangeKey?.let { characteristics.readMetadataOrNull(it) }
             val clampedRatio = clampZoomRatio(requestedRatio, camera, characteristics, zoomRatioRange)
 
             _state.value = _state.value.copy(zoomRatio = clampedRatio)
@@ -7817,7 +7817,7 @@ class Camera2Controller(private val context: Context) {
             "Focus terminal: afState=$afState " +
                 "source=${_state.value.focusPointSource} " +
                 "afRegions=${result.get(CaptureResult.CONTROL_AF_REGIONS)?.contentToString()} " +
-                "zoom=${result.get(CaptureResult.CONTROL_ZOOM_RATIO)} " +
+                "zoom=${captureResultControlZoomRatioKey?.let(result::get)} " +
                 "crop=${result.get(CaptureResult.SCALER_CROP_REGION)} " +
                 "lensDistance=${result.get(CaptureResult.LENS_FOCUS_DISTANCE)}"
         )
@@ -8025,7 +8025,7 @@ class Camera2Controller(private val context: Context) {
                     "Focus mapping: ui=($normalizedX,$normalizedY) " +
                         "source=$source preserveMetering=$preserveMeteringPoint " +
                         "coordinateCamera=${activeOutputPhysicalCameraId ?: openCameraId} " +
-                        "requestZoom=${builder.get(CaptureRequest.CONTROL_ZOOM_RATIO)} " +
+                        "requestZoom=${captureControlZoomRatioKey?.let(builder::get)} " +
                         "requestCrop=${builder.get(CaptureRequest.SCALER_CROP_REGION)} " +
                         "visible=${mapping.visibleRegion} center=(${mapping.centerX},${mapping.centerY}) " +
                         "af=$afRect metering=${_state.value.effectiveMeteringMode}"
@@ -8093,7 +8093,7 @@ class Camera2Controller(private val context: Context) {
         previewEyeMeteringRequest = PreviewEyeMeteringRequest(
             builder = builder,
             scalerCrop = builder.get(CaptureRequest.SCALER_CROP_REGION)?.let(::Rect),
-            zoomRatio = builder.get(CaptureRequest.CONTROL_ZOOM_RATIO),
+            zoomRatio = captureControlZoomRatioKey?.let(builder::get),
             viewPoint = point,
             viewAspectRatio = aspect,
             mapping = mapping,
@@ -9193,7 +9193,7 @@ class Camera2Controller(private val context: Context) {
             candidate.get(CaptureResult.LENS_APERTURE) == reference.get(CaptureResult.LENS_APERTURE) &&
             candidate.get(CaptureResult.LENS_FOCUS_DISTANCE) == reference.get(CaptureResult.LENS_FOCUS_DISTANCE) &&
             candidate.get(CaptureResult.SCALER_CROP_REGION) == reference.get(CaptureResult.SCALER_CROP_REGION) &&
-            candidate.get(CaptureResult.CONTROL_ZOOM_RATIO) == reference.get(CaptureResult.CONTROL_ZOOM_RATIO)
+            (captureResultControlZoomRatioKey?.let(candidate::get) == captureResultControlZoomRatioKey?.let(reference::get))
     }
 
     private fun isRawZslFrameFresh(frame: RawZslFrameCache.Frame, shutterElapsedNs: Long): Boolean {

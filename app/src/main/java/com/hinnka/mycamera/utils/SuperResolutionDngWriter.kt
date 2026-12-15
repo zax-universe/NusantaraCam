@@ -1,5 +1,9 @@
 package com.hinnka.mycamera.utils
 
+import com.hinnka.mycamera.camera.captureControlZoomRatioKey
+import com.hinnka.mycamera.camera.captureResultControlZoomRatioKey
+import com.hinnka.mycamera.camera.controlZoomRatioRangeKey
+
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
@@ -593,7 +597,7 @@ object SuperResolutionDngWriter {
             CameraMetadata.FLASH_STATE_UNAVAILABLE -> 16
             else -> if (characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) 0 else 16
         }
-        val digitalZoomRatio = captureMetadataResult.get(CaptureResult.CONTROL_ZOOM_RATIO)
+        val digitalZoomRatio = captureResultControlZoomRatioKey?.let(captureMetadataResult::get)
             ?.takeIf { it.isFinite() && it > 1f }
             ?.toDouble()
             ?: 0.0

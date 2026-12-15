@@ -1,5 +1,9 @@
 package com.hinnka.mycamera.raw
 
+import com.hinnka.mycamera.camera.captureControlZoomRatioKey
+import com.hinnka.mycamera.camera.captureResultControlZoomRatioKey
+import com.hinnka.mycamera.camera.controlZoomRatioRangeKey
+
 import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.hardware.camera2.CameraCharacteristics
@@ -313,7 +317,7 @@ internal class RawPreviewDemosaicGl(private val timing: VideoRenderTiming? = nul
         val key = CropKey(
             width, height, characteristics,
             result.get(CaptureResult.SCALER_CROP_REGION),
-            result.get(CaptureResult.CONTROL_ZOOM_RATIO),
+            captureResultControlZoomRatioKey?.let(result::get),
             result.get(CaptureResult.DISTORTION_CORRECTION_MODE),
             streamAspectRatio,
             rawBlackBorderCrop,

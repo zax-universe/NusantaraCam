@@ -1,5 +1,9 @@
 package com.hinnka.mycamera.gallery
 
+import com.hinnka.mycamera.camera.captureControlZoomRatioKey
+import com.hinnka.mycamera.camera.captureResultControlZoomRatioKey
+import com.hinnka.mycamera.camera.controlZoomRatioRangeKey
+
 import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.ContentValues
@@ -2719,7 +2723,7 @@ object GalleryManager {
                         TAG,
                         "RAW_CROP_TRACE stage=PREPARE_RESULT image=${metadata.width}x${metadata.height} " +
                             "scalerCrop=${captureResult?.get(CaptureResult.SCALER_CROP_REGION)} " +
-                            "zoomRatio=${captureResult?.get(CaptureResult.CONTROL_ZOOM_RATIO)} " +
+                            "zoomRatio=${captureResultControlZoomRatioKey?.let(captureResult::get)} " +
                             "distortionMode=${captureResult?.get(CaptureResult.DISTORTION_CORRECTION_MODE)} " +
                             "legacyDerivedCrop=$cropRegion"
                     )
@@ -2805,7 +2809,7 @@ object GalleryManager {
         if (captureResult == null) return null
 
         val scalerCropRegion = captureResult.get(CaptureResult.SCALER_CROP_REGION)
-        val zoomRatio = captureResult.get(CaptureResult.CONTROL_ZOOM_RATIO) ?: 1f
+        val zoomRatio = captureResultControlZoomRatioKey?.let(captureResult::get) ?: 1f
         if (zoomRatio <= 1f) {
             return scalerCropRegion
         }

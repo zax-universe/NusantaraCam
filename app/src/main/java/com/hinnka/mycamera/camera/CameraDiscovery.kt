@@ -1536,7 +1536,7 @@ class CameraDiscovery(private val context: Context) {
             ?: MIN_EXPOSURE_COMPENSATION_RANGE
 
         // Camera2 zoom ratio range 可以表达逻辑多摄的 <1x 超广角范围
-        val zoomRatioRange = characteristics.readMetadataOrNull(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+        val zoomRatioRange = controlZoomRatioRangeKey?.let { characteristics.readMetadataOrNull(it) }
         val maxDigitalZoom = zoomRatioRange?.upper
             ?: characteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM)
             ?: 1f

@@ -1,5 +1,9 @@
 package com.hinnka.mycamera.utils
 
+import com.hinnka.mycamera.camera.captureControlZoomRatioKey
+import com.hinnka.mycamera.camera.captureResultControlZoomRatioKey
+import com.hinnka.mycamera.camera.controlZoomRatioRangeKey
+
 import android.graphics.*
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureResult
@@ -427,7 +431,7 @@ object RawProcessor {
         val targetWidth = if (bufferIncludesPixelArray) preCorrection.width() else width
         val targetHeight = if (bufferIncludesPixelArray) preCorrection.height() else height
         val scalerCropRegion = captureResult.get(CaptureResult.SCALER_CROP_REGION)
-        val zoomRatio = captureResult.get(CaptureResult.CONTROL_ZOOM_RATIO) ?: 1f
+        val zoomRatio = captureResultControlZoomRatioKey?.let(captureResult::get) ?: 1f
         val distortionMode = captureResult.get(CaptureResult.DISTORTION_CORRECTION_MODE)
         val hasDistortionCorrectionControl = characteristics.get(
             CameraCharacteristics.DISTORTION_CORRECTION_AVAILABLE_MODES

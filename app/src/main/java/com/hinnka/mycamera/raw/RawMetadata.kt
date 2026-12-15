@@ -1,5 +1,9 @@
 package com.hinnka.mycamera.raw
 
+import com.hinnka.mycamera.camera.captureControlZoomRatioKey
+import com.hinnka.mycamera.camera.captureResultControlZoomRatioKey
+import com.hinnka.mycamera.camera.controlZoomRatioRangeKey
+
 import android.R
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
@@ -625,7 +629,7 @@ data class RawMetadata(
                 postCorrectionArray ?: preCorrectionArray
             }
             // Camera2 3A coordinates are local to the post-zoom active array.
-            val zoom = result.get(CaptureResult.CONTROL_ZOOM_RATIO)?.takeIf { it.isFinite() && it >= 1f } ?: 1f
+            val zoom = captureResultControlZoomRatioKey?.let(result::get)?.takeIf { it.isFinite() && it >= 1f } ?: 1f
             val inverseZoom = 1f / zoom
             val zoomOrigin = (1f - inverseZoom) * 0.5f
             fun coordinate(fraction: Float): Float = zoomOrigin + fraction.coerceIn(0f, 1f) * inverseZoom
