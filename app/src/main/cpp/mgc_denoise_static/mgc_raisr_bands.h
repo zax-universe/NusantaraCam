@@ -25,6 +25,8 @@
 
 namespace photon_raisr {
 
+#if defined(__aarch64__)
+
 // Polysharp uses three iterations of a three-tap polynomial kernel, then halo
 // masking and an eleven-tap Gaussian. Include the preceding RAISR/DOG/composite
 // support as well; validate the complete chain against a full frame.
@@ -135,5 +137,42 @@ int RunBands(const Source& source, const Sink& sink, int width, int height, int 
 }
 
 }  // namespace photon_raisr
+
+#else
+
+// 32-bit ARM build: RAISR AOT capsules are arm64-only. Keep the API surface so
+// JNI compiles, but the runtime path returns an error status.
+#include <cstdint>
+
+namespace photon_raisr {
+
+struct Tuning {
+    float refine_strength_at_2x = 15.0f;
+    float polysharp_max_strength = 0.5f;
+};
+
+constexpr int kBandHaloPx = 10;
+constexpr int kBandAlignmentPx = 2;
+inline int BandCoreRows(int) { return 64; }
+
+class BandSource {
+public:
+    virtual ~BandSource() = default;
+    virtual void Read(int, int, int, int, float*) const {}
+};
+class BandSink {
+public:
+    virtual ~BandSink() = default;
+    virtual void Write(int, const uint8_t*, int) {}
+};
+
+template <typename Source, typename Sink>
+int RunBands(const Source&, Sink&, int, int, int, int, int, int, int, float, const Tuning&) {
+    return -1;
+}
+
+}  // namespace photon_raisr
+
+#endif
 
 #endif  // PHOTON_MGC_RAISR_BANDS_H

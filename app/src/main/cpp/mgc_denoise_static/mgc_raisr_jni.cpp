@@ -18,6 +18,8 @@
 
 #include "mgc_raisr_bands.h"
 
+#if defined(__aarch64__)
+
 namespace {
 
 constexpr const char* kTag = "PLog_MgcRaisr";
@@ -351,3 +353,19 @@ Java_com_hinnka_mycamera_raw_MgcRaisrUpscale_nativeUpscaleTile(
     }
     return status;
 }
+
+
+#else
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_hinnka_mycamera_raw_MgcRaisrUpscale_nativeUpscaleBitmap(JNIEnv*, jclass, jobject, jobject, jfloat, jfloat, jfloat) {
+    return -1;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_hinnka_mycamera_raw_MgcRaisrUpscale_nativeUpscaleTile(
+    JNIEnv*, jclass, jobject, jint, jint, jint, jint, jint, jint, jobject, jfloat, jfloat, jfloat) {
+    return -1;
+}
+
+#endif

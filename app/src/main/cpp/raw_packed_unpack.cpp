@@ -6,6 +6,7 @@ namespace photon {
 
 void UnpackRaw10(const uint8_t *source, uint16_t *destination, size_t width,
                  size_t height, size_t rowStride) {
+#if defined(__aarch64__)
   // Each RAW10 group contains four high bytes and one byte of packed low bits.
   // https://developer.android.com/reference/android/graphics/ImageFormat#RAW10
   // The two table registers contain source[0..15] and source[4..19]. Overlapping
@@ -42,6 +43,19 @@ void UnpackRaw10(const uint8_t *source, uint16_t *destination, size_t width,
       output[3] = (static_cast<uint16_t>(input[3]) << 2) | (low >> 6);
     }
   }
+#else
+  for (size_t y = 0; y < height; ++y) {
+    const uint8_t *input = source + y * rowStride;
+    uint16_t *output = destination + y * width;
+    for (size_t x = 0; x < width; x += 4, input += 5, output += 4) {
+      const uint8_t low = input[4];
+      output[0] = (static_cast<uint16_t>(input[0]) << 2) | (low & 3);
+      output[1] = (static_cast<uint16_t>(input[1]) << 2) | ((low >> 2) & 3);
+      output[2] = (static_cast<uint16_t>(input[2]) << 2) | ((low >> 4) & 3);
+      output[3] = (static_cast<uint16_t>(input[3]) << 2) | (low >> 6);
+    }
+  }
+#endif
 }
 
 void UnpackRaw12(const uint8_t *source, uint16_t *destination, size_t width,

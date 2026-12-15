@@ -27,6 +27,8 @@
 #include "mgc_raisr_color.h"
 #include "mgc_raisr_resample.h"
 
+#if defined(__aarch64__)
+
 namespace {
 
 constexpr const char* kTag = "PLog_MgcRaisr";
@@ -469,3 +471,14 @@ extern "C" int photon_mgc_raisr_upscale_rgba_banded(const float* input, int widt
                                   width, height, 0, 0, width, height, band_core_rows,
                                   resample_rate);
 }
+
+
+#else
+
+namespace photon_raisr {
+int RunBands(const BandSource&, const BandSink&, int, int, int, int, int, int, int, float, const Tuning&) {
+    return -1;
+}
+}  // namespace photon_raisr
+
+#endif

@@ -19,6 +19,8 @@
 #include "mgc_raisr_timing.h"
 #include "mgc_raisr_executor.h"
 
+#if defined(__aarch64__)
+
 namespace {
 
 // Halide AOT descriptor layout, identical to mgc_raisr_driver.cpp (the capsules
@@ -302,3 +304,12 @@ extern "C" int photon_mgc_polysharp_fill_kernel(float sigma, float* destination,
     }
     return int(kernel.size());
 }
+
+
+#else
+
+extern "C" int photon_mgc_polysharp_sharpen(const uint8_t*, int, int, float, uint8_t*) {
+    return -1;
+}
+
+#endif
