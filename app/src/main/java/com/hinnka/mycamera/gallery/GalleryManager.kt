@@ -2723,7 +2723,7 @@ object GalleryManager {
                         TAG,
                         "RAW_CROP_TRACE stage=PREPARE_RESULT image=${metadata.width}x${metadata.height} " +
                             "scalerCrop=${captureResult?.get(CaptureResult.SCALER_CROP_REGION)} " +
-                            "zoomRatio=${captureResultControlZoomRatioKey?.let(captureResult::get)} " +
+                            "zoomRatio=${captureResultControlZoomRatioKey?.let { key -> captureResult?.get(key) }} " +
                             "distortionMode=${captureResult?.get(CaptureResult.DISTORTION_CORRECTION_MODE)} " +
                             "legacyDerivedCrop=$cropRegion"
                     )
@@ -2809,7 +2809,7 @@ object GalleryManager {
         if (captureResult == null) return null
 
         val scalerCropRegion = captureResult.get(CaptureResult.SCALER_CROP_REGION)
-        val zoomRatio = captureResultControlZoomRatioKey?.let(captureResult::get) ?: 1f
+        val zoomRatio = captureResultControlZoomRatioKey?.let { key -> captureResult?.get(key) } ?: 1f
         if (zoomRatio <= 1f) {
             return scalerCropRegion
         }
