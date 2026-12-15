@@ -14,13 +14,24 @@ android {
         applicationId = "id.nsc.nscam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 110
-        versionName = "1.5.4"
+        versionCode = 111
+        versionName = "1.5.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
+        // Produce per-ABI APKs (arm32-only & arm64-only) in addition to the universal APK,
+        // so devices that fail to install the universal package can use the matching split.
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a")
+                isUniversalApk = true
+            }
         }
 
         externalNativeBuild {
