@@ -878,7 +878,7 @@
 
     <!-- About & Donation -->
     <string name="settings_community_group">Сообщество</string>
-    <string name="settings_community_group_telegram_description">Telegram: https://t.me/photoncameraapp</string>
+    <string name="settings_community_group_telegram_description">Telegram: https://t.me/nusantarcam</string>
     <string name="settings_community_group_qq_description">Группа QQ: 569605452</string>
     <string name="settings_donation">Пожертвование</string>
     <string name="settings_donation_description">Поддержите разработку NSC</string>

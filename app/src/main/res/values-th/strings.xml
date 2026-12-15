@@ -625,7 +625,7 @@
 
     <!-- 关于与捐赠 -->
     <string name="settings_community_group">กลุ่มสื่อสาร</string>
-    <string name="settings_community_group_telegram_description">กลุ่มโทรเลข: https://t.me/photoncameraapp</string>
+    <string name="settings_community_group_telegram_description">กลุ่มโทรเลข: https://t.me/nusantarcam</string>
     <string name="settings_community_group_qq_description">กลุ่ม QQ: 569605452</string>
     <string name="settings_donation">บริจาค</string>
     <string name="settings_donation_description">สนับสนุนการพัฒนา NSC</string>
