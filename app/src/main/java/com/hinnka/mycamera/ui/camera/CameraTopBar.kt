@@ -485,7 +485,7 @@ private fun RecordingHud(
             if (videoConfig.logProfile != VideoLogProfile.OFF) {
                 Box(Modifier.size(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.4f)))
                 Text(
-                    text = "LOG",
+                    text = stringResource(R.string.video_log_badge),
                     color = AccentColor.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold

@@ -22,6 +22,7 @@
     <string name="color_walk_recommended_frame">Recommended Frame</string>
     <string name="color_walk_apply_frame">Apply Frame</string>
     <string name="color_walk_select_color">Select a Color</string>
+    <string name="color_walk_philosophy">THE PHILOSOPHY</string>
     <string name="histogram">Histogram</string>
     <string name="back">Back</string>
     <string name="unknown">Unknown</string>
@@ -75,6 +76,8 @@
     <string name="video_aspect_open_gate">Open Gate</string>
     <string name="video_resolution_max">MAX</string>
     <string name="video_log_off">OFF</string>
+    <string name="video_log_badge">LOG</string>
+    <string name="camera_film_info">ISO %1$s · %2$s</string>
     <string name="video_codec_chip">Encoding</string>
     <string name="video_microphone_title">Microphone</string>
     <string name="video_microphone_auto">Auto</string>
@@ -105,6 +108,21 @@
     <string name="permission_required_gallery">Media permission is required to access system gallery</string>
     <string name="share">Share</string>
     <string name="delete">Delete</string>
+    <string name="move_left">Move left</string>
+    <string name="move_right">Move right</string>
+    <string name="preview">Preview</string>
+    <string name="show_reference">Show reference</string>
+    <string name="reference_photo">Reference photo</string>
+    <string name="minimize">Minimize</string>
+    <string name="close">Close</string>
+    <string name="macro">Macro</string>
+    <string name="drag_to_reorder">Drag to reorder</string>
+    <string name="select_all">Select all</string>
+    <string name="batch_categorize">Batch categorize</string>
+    <string name="batch_delete">Batch delete</string>
+    <string name="clear">Clear</string>
+    <string name="more">More</string>
+    <string name="phantom_crop_coordinates">X %1$d%% - %2$d%%   Y %3$d%% - %4$d%%</string>
     <string name="export">Export</string>
     <string name="export_complete">Export Complete</string>
     <string name="export_all">Export All</string>
@@ -135,7 +153,6 @@
     <string name="refresh">Refresh</string>
     <string name="refresh_success">Preview refreshed</string>
     <string name="refresh_failed">Failed to refresh preview</string>
-    <string name="select_all">Select All</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
     <string name="crop">Crop</string>
@@ -674,6 +691,19 @@
     <string name="log_download">Download logs</string>
     <string name="log_download_success">Saved to Downloads as %1$s</string>
     <string name="log_download_failed">Failed to download logs</string>
+    <string name="log_viewer_title">Log Viewer</string>
+    <string name="log_viewer_count">%1$d logs total</string>
+    <string name="log_clear">Clear logs</string>
+    <string name="log_cleared">Logs cleared</string>
+    <string name="log_close">Close</string>
+    <string name="log_empty">No logs yet</string>
+    <string name="log_empty_hint">App logs will appear here while the app is running</string>
+    <string name="log_export_header">=== MyCamera Log ===</string>
+    <string name="log_export_time">Export time: %1$s</string>
+    <string name="log_export_count">Total logs: %1$d</string>
+    <string name="log_export_device_manufacturer">Device manufacturer: %1$s</string>
+    <string name="log_export_device_model">Device model: %1$s</string>
+    <string name="log_export_android_version">Android version: %1$s</string>
 
     <!-- Filter/Frame Management -->
     <string name="settings_section_management">Content Management</string>
@@ -1204,7 +1234,6 @@
     <string name="reference_photo_set_success">Set as reference photo. It will display in next edit!</string>
     <string name="zoom_in">Enlarge</string>
     <string name="zoom_out">Shrink</string>
-    <string name="close">Close</string>
 
     <!-- LUT Synthesis -->
     <string name="lut_synthesis_title">LUT Synthesis</string>

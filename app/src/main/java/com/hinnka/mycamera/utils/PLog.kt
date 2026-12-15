@@ -13,22 +13,22 @@ import java.util.*
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * 日志管理工具
- * 用于收集和管理应用日志
+ * Log manager
+ * Collects and manages app logs
  */
 object PLog {
     private const val TAG = "LogManager"
-    private const val MAX_LOG_SIZE = 500 // 最多保存500条日志
+    private const val MAX_LOG_SIZE = 500 // Keep at most 500 log entries
 
-    // 使用线程安全的队列存储日志
+    // Thread-safe log queue
     private val logQueue = ConcurrentLinkedQueue<LogEntry>()
 
-    // 日志等级
+    // Log level
     enum class LogLevel {
         VERBOSE, DEBUG, INFO, WARNING, ERROR
     }
 
-    // 日志条目
+    // Log entry
     data class LogEntry(
         val timestamp: Long,
         val level: LogLevel,
@@ -56,7 +56,7 @@ object PLog {
     }
 
     /**
-     * 记录 VERBOSE 级别日志
+     * Log VERBOSE level
      */
     fun v(tag: String, message: String) {
         addLog(LogLevel.VERBOSE, tag, message)
@@ -64,7 +64,7 @@ object PLog {
     }
 
     /**
-     * 记录 DEBUG 级别日志
+     * Log DEBUG level
      */
     fun d(tag: String, message: String) {
         addLog(LogLevel.DEBUG, tag, message)
@@ -72,7 +72,7 @@ object PLog {
     }
 
     /**
-     * 记录 INFO 级别日志
+     * Log INFO level
      */
     fun i(tag: String, message: String) {
         addLog(LogLevel.INFO, tag, message)
@@ -80,7 +80,7 @@ object PLog {
     }
 
     /**
-     * 记录 WARNING 级别日志
+     * Log WARNING level
      */
     fun w(tag: String, message: String, throwable: Throwable? = null) {
         addLog(LogLevel.WARNING, tag, message, throwable)
@@ -92,7 +92,7 @@ object PLog {
     }
 
     /**
-     * 记录 ERROR 级别日志
+     * Log ERROR level
      */
     fun e(tag: String, message: String, throwable: Throwable? = null) {
         addLog(LogLevel.ERROR, tag, message, throwable)
@@ -105,7 +105,7 @@ object PLog {
     }
 
     /**
-     * 添加日志到队列
+     * Add a log entry to the queue
      */
     private fun addLog(level: LogLevel, tag: String, message: String, throwable: Throwable? = null) {
         val entry = LogEntry(
@@ -124,32 +124,37 @@ object PLog {
             if (throwable == null) message else "$message\n${Log.getStackTraceString(throwable)}",
         )
 
-        // 如果超过最大数量，移除最早的日志
+        // Drop oldest entries when over the limit
         while (logQueue.size > MAX_LOG_SIZE) {
             logQueue.poll()
         }
     }
 
     /**
-     * 获取所有日志
+     * Get all logs
      */
     fun getAllLogs(): List<LogEntry> {
         return logQueue.reversed()
     }
 
     /**
-     * 获取格式化的所有日志文本
+     * Get all logs as formatted text
      */
     fun getFormattedLogs(context: Context): String {
         val entries = getAllLogs()
         if (entries.isEmpty()) {
-            return "暂无日志记录"
+            return context.getString(com.hinnka.mycamera.R.string.log_empty)
         }
 
         return buildString {
-            appendLine("=== MyCamera 日志记录 ===")
-            appendLine("导出时间: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())}")
-            appendLine("日志总数: ${entries.size}")
+            appendLine(context.getString(com.hinnka.mycamera.R.string.log_export_header))
+            appendLine(
+                context.getString(
+                    com.hinnka.mycamera.R.string.log_export_time,
+                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+                )
+            )
+            appendLine(context.getString(com.hinnka.mycamera.R.string.log_export_count, entries.size))
             appendLine("app.packageName: ${context.packageName}")
             appendLine("app.version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             appendLine("app.flavor: ${BuildConfig.FLAVOR}")
@@ -160,9 +165,9 @@ object PLog {
                 val apk = File(apkPath)
                 appendLine("app.apk.sha256[${apk.name}]: ${sha256(apk) ?: "unavailable"}")
             }
-            appendLine("厂商: ${Build.MANUFACTURER}")
-            appendLine("型号: ${Build.MODEL}")
-            appendLine("Android 版本: ${Build.VERSION.RELEASE}")
+            appendLine(context.getString(com.hinnka.mycamera.R.string.log_export_device_manufacturer, Build.MANUFACTURER))
+            appendLine(context.getString(com.hinnka.mycamera.R.string.log_export_device_model, Build.MODEL))
+            appendLine(context.getString(com.hinnka.mycamera.R.string.log_export_android_version, Build.VERSION.RELEASE))
             appendLine("=".repeat(50))
             appendLine()
 
@@ -197,29 +202,29 @@ object PLog {
     }
 
     /**
-     * 清空所有日志
+     * Clear all logs
      */
     fun clearLogs() {
         logQueue.clear()
-        Log.i(TAG, "日志已清空")
+        Log.i(TAG, "Logs cleared")
     }
 
     /**
-     * 获取指定等级的日志
+     * Get logs by level
      */
     fun getLogsByLevel(level: LogLevel): List<LogEntry> {
         return logQueue.filter { it.level == level }
     }
 
     /**
-     * 获取指定标签的日志
+     * Get logs by tag
      */
     fun getLogsByTag(tag: String): List<LogEntry> {
         return logQueue.filter { it.tag == tag }
     }
 
     /**
-     * 获取日志统计信息
+     * Get log statistics
      */
     fun getLogStats(): Map<LogLevel, Int> {
         return LogLevel.entries.associateWith { level ->

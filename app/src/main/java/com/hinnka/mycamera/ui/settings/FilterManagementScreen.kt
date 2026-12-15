@@ -390,7 +390,7 @@ fun FilterManagementScreen(
                     }) {
                         Icon(
                             imageVector = if (selectedIds.size == filteredLutList.size) AppIcons.CheckBox else AppIcons.CheckBoxOutlineBlank,
-                            contentDescription = "Select All",
+                            contentDescription = stringResource(R.string.select_all),
                             tint = Color.White
                         )
                     }
@@ -406,7 +406,7 @@ fun FilterManagementScreen(
                     ) {
                         Icon(
                             imageVector = AppIcons.Label,
-                            contentDescription = "Batch Categorize",
+                            contentDescription = stringResource(R.string.batch_categorize),
                             tint = Color.White
                         )
                     }
@@ -436,7 +436,7 @@ fun FilterManagementScreen(
                     }) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Batch Delete",
+                            contentDescription = stringResource(R.string.batch_delete),
                             tint = Color.White
                         )
                     }
@@ -1035,7 +1035,7 @@ fun FilterManagementScreen(
                                     IconButton(onClick = { categoryText = "" }) {
                                         Icon(
                                             imageVector = Icons.Default.Clear,
-                                            contentDescription = "Clear",
+                                            contentDescription = stringResource(R.string.clear),
                                             tint = Color.White.copy(alpha = 0.5f)
                                         )
                                     }
@@ -1618,7 +1618,7 @@ private fun FilterManagementItem(
             ) {
                 Icon(
                     imageVector = AppIcons.DragHandle,
-                    contentDescription = "Drag to reorder",
+                    contentDescription = stringResource(R.string.drag_to_reorder),
                     tint = Color.White.copy(alpha = 0.5f),
                     modifier = dragModifier.size(24.dp)
                 )
@@ -1703,7 +1703,7 @@ private fun FilterManagementItem(
                 IconButton(onClick = { showMenu = true }, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
-                        contentDescription = "More",
+                        contentDescription = stringResource(R.string.more),
                         tint = Color.White.copy(alpha = 0.6f),
                         modifier = Modifier.size(20.dp)
                     )

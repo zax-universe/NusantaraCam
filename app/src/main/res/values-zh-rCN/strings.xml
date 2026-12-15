@@ -1614,4 +1614,17 @@
     <string name="quick_settings_presets">预设</string>
     <string name="settings_classic_viewfinder_rounded_corners">取景器圆角</string>
     <string name="settings_classic_viewfinder_rounded_corners_description">在经典 UI 中为取景器启用圆角外观</string>
+    <string name="log_export_header">=== MyCamera 日志 ===</string>
+    <string name="log_export_time">导出时间：%1$s</string>
+    <string name="log_export_count">日志总数：%1$d</string>
+    <string name="log_export_device_manufacturer">设备厂商：%1$s</string>
+    <string name="log_export_device_model">设备型号：%1$s</string>
+    <string name="log_export_android_version">Android 版本：%1$s</string>
+    <string name="log_viewer_title">日志查看器</string>
+    <string name="log_viewer_count">共 %1$d 条日志</string>
+    <string name="log_clear">清空日志</string>
+    <string name="log_cleared">日志已清空</string>
+    <string name="log_close">关闭</string>
+    <string name="log_empty">暂无日志记录</string>
+    <string name="log_empty_hint">应用运行时的日志将显示在这里</string>
 </resources>

@@ -103,7 +103,7 @@ fun ColorWalkScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {},
@@ -126,7 +126,7 @@ fun ColorWalkScreen(
             // Detailed Introduction
             Column(modifier = Modifier.padding(vertical = 16.dp)) {
                 Text(
-                    text = "THE PHILOSOPHY",
+                    text = stringResource(R.string.color_walk_philosophy),
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,

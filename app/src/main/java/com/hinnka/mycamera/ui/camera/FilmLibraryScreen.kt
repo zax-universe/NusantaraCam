@@ -47,7 +47,7 @@ fun FilmLibraryScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.back)
                         )
                     }
                 },
@@ -117,7 +117,11 @@ private fun FilmGridItem(film: Film, onClick: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "ISO ${film.iso ?: stringResource(R.string.unknown)} · ${film.type ?: stringResource(R.string.unknown)}",
+                text = stringResource(
+                    R.string.camera_film_info,
+                    film.iso ?: stringResource(R.string.unknown),
+                    film.type ?: stringResource(R.string.unknown)
+                ),
                 color = Color.Gray,
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center

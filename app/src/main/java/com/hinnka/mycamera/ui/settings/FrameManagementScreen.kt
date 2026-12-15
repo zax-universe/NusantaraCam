@@ -509,7 +509,7 @@ private fun FrameManagementItem(
             ) {
                 Icon(
                     imageVector = AppIcons.DragHandle,
-                    contentDescription = "Drag to reorder",
+                    contentDescription = stringResource(R.string.drag_to_reorder),
                     tint = Color.White.copy(alpha = 0.5f),
                     modifier = dragModifier.size(24.dp)
                 )

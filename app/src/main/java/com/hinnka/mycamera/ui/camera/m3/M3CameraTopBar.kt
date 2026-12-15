@@ -549,7 +549,7 @@ private fun M3RecordingStatusPill(
             )
             if (videoConfig.logProfile != VideoLogProfile.OFF) {
                 Text(
-                    text = "LOG",
+                    text = stringResource(R.string.video_log_badge),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = colorScheme.primary

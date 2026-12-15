@@ -242,7 +242,13 @@ private fun CropSummary(
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = "X ${(crop.left * 100).roundToInt()}% - ${(crop.right * 100).roundToInt()}%   Y ${(crop.top * 100).roundToInt()}% - ${(crop.bottom * 100).roundToInt()}%",
+                text = stringResource(
+                    R.string.phantom_crop_coordinates,
+                    (crop.left * 100).roundToInt(),
+                    (crop.right * 100).roundToInt(),
+                    (crop.top * 100).roundToInt(),
+                    (crop.bottom * 100).roundToInt()
+                ),
                 color = Color.White.copy(alpha = 0.65f),
                 style = MaterialTheme.typography.bodySmall
             )

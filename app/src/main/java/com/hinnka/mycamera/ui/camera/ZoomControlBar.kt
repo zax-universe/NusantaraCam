@@ -487,7 +487,7 @@ private fun ZoomRuler(
                     ) {
                         Icon(
                             imageVector = AppIcons.FilterVintage,
-                            contentDescription = "Macro",
+                            contentDescription = stringResource(R.string.macro),
                             tint = if (isSelected) activeColor else inactiveColor,
                             modifier = Modifier.size(
                                 if (isSelected) adaptiveMetrics.selectedIconSize else adaptiveMetrics.normalIconSize

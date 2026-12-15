@@ -204,7 +204,7 @@ fun PuzzleScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.back)
                         )
                     }
                 },
@@ -343,7 +343,7 @@ fun PuzzleScreen(
                         if (bmp != null) {
                             androidx.compose.foundation.Image(
                                 bitmap = bmp.asImageBitmap(),
-                                contentDescription = "Preview",
+                                contentDescription = stringResource(R.string.preview),
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -507,7 +507,7 @@ fun PuzzleScreen(
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Default.Close,
-                                                            contentDescription = "Delete",
+                                                            contentDescription = stringResource(R.string.delete),
                                                             tint = Color.White,
                                                             modifier = Modifier.size(12.dp)
                                                         )
@@ -526,7 +526,7 @@ fun PuzzleScreen(
                                                         // 左移按钮
                                                         Icon(
                                                             imageVector = AppIcons.AutoMirroredArrowLeft,
-                                                            contentDescription = "Move Left",
+                                                            contentDescription = stringResource(R.string.move_left),
                                                             tint = if (index > 0) Color.White else Color.White.copy(alpha = 0.2f),
                                                             modifier = Modifier
                                                                 .size(22.dp)
@@ -545,7 +545,7 @@ fun PuzzleScreen(
                                                         // 右移按钮
                                                         Icon(
                                                             imageVector = AppIcons.AutoMirroredArrowRight,
-                                                            contentDescription = "Move Right",
+                                                            contentDescription = stringResource(R.string.move_right),
                                                             tint = if (index < selectedPhotoUris.size - 1) Color.White else Color.White.copy(alpha = 0.2f),
                                                             modifier = Modifier
                                                                 .size(22.dp)

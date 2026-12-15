@@ -36,7 +36,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 日志查看器弹窗
+ * Log viewer dialog.
  */
 @Composable
 fun LogViewerDialog(
@@ -68,7 +68,7 @@ fun LogViewerDialog(
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // 标题栏
+                // Header
                 LogViewerHeader(
                     logCount = logs.size,
                     onDownload = {
@@ -86,13 +86,13 @@ fun LogViewerDialog(
                     },
                     onClear = {
                         PLog.clearLogs()
-                        Toast.makeText(context, "日志已清空", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.log_cleared), Toast.LENGTH_SHORT).show()
                         onDismiss()
                     },
                     onDismiss = onDismiss
                 )
 
-                // 统计信息
+                // Stats
                 LogStatsBar(logStats)
 
                 HorizontalDivider(
@@ -100,7 +100,7 @@ fun LogViewerDialog(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
-                // 日志内容区域
+                // Log content
                 if (logs.isEmpty()) {
                     EmptyLogsView()
                 } else {
@@ -112,7 +112,7 @@ fun LogViewerDialog(
 }
 
 /**
- * 日志查看器头部
+ * Log viewer header.
  */
 @Composable
 private fun LogViewerHeader(
@@ -130,13 +130,13 @@ private fun LogViewerHeader(
     ) {
         Column {
             Text(
-                text = "日志查看器",
+                text = stringResource(R.string.log_viewer_title),
                 color = Color.White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "共 $logCount 条日志",
+                text = stringResource(R.string.log_viewer_count, logCount),
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp
             )
@@ -145,7 +145,7 @@ private fun LogViewerHeader(
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 下载日志按钮
+            // Download logs
             IconButton(
                 onClick = onDownload,
                 colors = IconButtonDefaults.iconButtonColors(
@@ -159,7 +159,7 @@ private fun LogViewerHeader(
                 )
             }
 
-            // 清空按钮
+            // Clear logs
             IconButton(
                 onClick = onClear,
                 colors = IconButtonDefaults.iconButtonColors(
@@ -168,15 +168,15 @@ private fun LogViewerHeader(
             ) {
                 Icon(
                     imageVector = Icons.Default.Clear,
-                    contentDescription = "清空日志",
+                    contentDescription = stringResource(R.string.log_clear),
                     tint = Color(0xFFF44336)
                 )
             }
 
-            // 关闭按钮
+            // Close
             TextButton(onClick = onDismiss) {
                 Text(
-                    text = "关闭",
+                    text = stringResource(R.string.log_close),
                     color = Color.White,
                     fontSize = 14.sp
                 )
@@ -186,7 +186,7 @@ private fun LogViewerHeader(
 }
 
 /**
- * 日志统计栏
+ * Log stats bar.
  */
 @Composable
 private fun LogStatsBar(logStats: Map<PLog.LogLevel, Int>) {
@@ -205,7 +205,7 @@ private fun LogStatsBar(logStats: Map<PLog.LogLevel, Int>) {
 }
 
 /**
- * 日志等级标签
+ * Log level chip.
  */
 @Composable
 private fun RowScope.LogLevelChip(
@@ -240,7 +240,7 @@ private fun RowScope.LogLevelChip(
 }
 
 /**
- * 空日志视图
+ * Empty logs view.
  */
 @Composable
 private fun EmptyLogsView() {
@@ -257,12 +257,12 @@ private fun EmptyLogsView() {
                 fontSize = 48.sp
             )
             Text(
-                text = "暂无日志记录",
+                text = stringResource(R.string.log_empty),
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 16.sp
             )
             Text(
-                text = "应用运行时的日志将显示在这里",
+                text = stringResource(R.string.log_empty_hint),
                 color = Color.White.copy(alpha = 0.4f),
                 fontSize = 12.sp
             )
@@ -271,7 +271,7 @@ private fun EmptyLogsView() {
 }
 
 /**
- * 日志内容视图
+ * Log content view.
  */
 @Composable
 private fun LogContentView(
@@ -307,7 +307,7 @@ private fun LogContentView(
 }
 
 /**
- * 单条日志项
+ * Single log entry.
  */
 @Composable
 private fun LogEntryItem(
@@ -331,7 +331,7 @@ private fun LogEntryItem(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 时间戳
+            // Timestamp
             Text(
                 text = logEntry.getFormattedTime(),
                 color = Color(0xFF888888),
@@ -339,7 +339,7 @@ private fun LogEntryItem(
                 fontFamily = FontFamily.Monospace
             )
 
-            // 等级
+            // Level
             Text(
                 text = when (logEntry.level) {
                     PLog.LogLevel.VERBOSE -> "V"
@@ -354,7 +354,7 @@ private fun LogEntryItem(
                 fontFamily = FontFamily.Monospace
             )
 
-            // 标签
+            // Tag
             Text(
                 text = logEntry.tag,
                 color = Color(0xFF00BCD4),
@@ -364,7 +364,7 @@ private fun LogEntryItem(
             )
         }
 
-        // 消息
+        // Message
         Text(
             text = logEntry.message,
             color = Color.White,
@@ -373,7 +373,7 @@ private fun LogEntryItem(
             modifier = Modifier.padding(start = 4.dp, top = 2.dp)
         )
 
-        // 异常堆栈
+        // Stack trace
         logEntry.throwable?.let { throwable ->
             Text(
                 text = android.util.Log.getStackTraceString(throwable),
@@ -384,7 +384,7 @@ private fun LogEntryItem(
             )
         }
 
-        // 分隔线
+        // Divider
         HorizontalDivider(
             color = Color.White.copy(alpha = 0.05f),
             modifier = Modifier.padding(top = 8.dp)
@@ -393,7 +393,7 @@ private fun LogEntryItem(
 }
 
 /**
- * 将日志直接保存到系统下载目录。
+ * Save logs directly to the system Downloads directory.
  */
 private fun downloadLogs(context: Context, text: String): Result<String> = runCatching {
     val fileName = "Photon_logs_${
