@@ -273,7 +273,7 @@ internal fun M3CameraLayout(
         }
         val width = maxWidth
         val height = maxHeight
-        val topBarBottom = topSafeInset + M3TopBarHeight
+        val topBarBottom = topSafeInset + M3TopBarTopSpacing + M3TopBarHeight
         val horizontalMargin = if (isXpan) M3XpanSideReservedWidth else 0.dp
         val maxCardWidth = (width - horizontalMargin * 2).coerceAtLeast(1.dp)
         val preferredTop = topBarBottom + M3TopBarViewfinderGap
@@ -491,8 +491,15 @@ internal fun M3CameraLayout(
             onFlashToggle = { viewModel.toggleFlash() },
             timerSeconds = state.timerSeconds,
             onTimerToggle = { viewModel.toggleTimer() },
-            cameraSwitchEnabled = canSwitchCamera,
-            onSwitchCameraClick = onSwitchCamera,
+            isFilterPanelOpen = activePanel == ActivePanel.FILTERS,
+            onFilterClick = {
+                if (activePanel == ActivePanel.FILTERS) {
+                    onActivePanelChange(ActivePanel.NONE)
+                } else {
+                    onCloseParameterRuler()
+                    onActivePanelChange(ActivePanel.FILTERS)
+                }
+            },
             useLivePhoto = state.isLivePhotoEnabled,
             livePhotoToggleEnabled = !state.ultraHighResolutionEnabled,
             onLivePhotoToggle = { viewModel.setUseLivePhoto(!state.useLivePhoto) },
@@ -816,6 +823,8 @@ internal fun M3CameraLayout(
                     modeSwitchEnabled = modeSwitchEnabled,
                     onCaptureTap = onCaptureTap,
                     onGalleryClick = onGalleryClick,
+                    canSwitchCamera = canSwitchCamera,
+                    onSwitchCamera = onSwitchCamera,
                     sideControlInset = if (isXpan) {
                         ((xpanSideWidth - 52.dp) / 2).coerceAtLeast(0.dp)
                     } else null,

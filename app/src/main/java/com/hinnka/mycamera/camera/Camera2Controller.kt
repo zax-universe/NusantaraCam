@@ -3134,8 +3134,10 @@ class Camera2Controller(private val context: Context) {
     private fun openPendingCameraRequest() {
         if (cameraDeviceLifecycle != CameraDeviceLifecycle.CLOSED) return
         val request = pendingCameraOpenRequest ?: return
-        pendingCameraOpenRequest = null
         cameraDeviceLifecycle = CameraDeviceLifecycle.OPENING
+        // Expose the in-flight target so stale-surface close callbacks cannot skip/kill the wrong open.
+        previewSurfaceTexture = request.surfaceTexture
+        pendingCameraOpenRequest = null
         openCameraNow(request)
     }
 

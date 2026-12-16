@@ -66,6 +66,9 @@ import com.hinnka.mycamera.video.VideoLogProfile
 import com.hinnka.mycamera.video.VideoResolutionPreset
 import com.hinnka.mycamera.video.VideoStabilizationMode
 
+/** Single vertical offset applied to the top control row in every capture mode. */
+internal val M3TopBarTopSpacing = 8.dp
+
 /**
  * Material 3 Expressive Camera Top Bar.
  * Uses individual borderless tonal circles and active pills (`surfaceContainerHigh` /
@@ -80,12 +83,12 @@ internal fun M3CameraTopBar(
     onFlashToggle: () -> Unit,
     timerSeconds: Int,
     onTimerToggle: () -> Unit,
-    cameraSwitchEnabled: Boolean,
-    onSwitchCameraClick: () -> Unit,
     useLivePhoto: Boolean,
     livePhotoToggleEnabled: Boolean,
     onLivePhotoToggle: () -> Unit,
     isSettingsOpen: Boolean,
+    isFilterPanelOpen: Boolean,
+    onFilterClick: () -> Unit,
     videoConfig: VideoConfig,
     videoCapabilities: VideoCapabilities,
     onVideoTorchToggle: () -> Unit,
@@ -95,28 +98,29 @@ internal fun M3CameraTopBar(
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val spacedModifier = modifier.padding(top = M3TopBarTopSpacing)
     if (captureMode == CaptureMode.VIDEO) {
         M3VideoTopBar(
             isRecording = isRecording,
             recordingElapsedMs = recordingElapsedMs,
             videoConfig = videoConfig,
             videoCapabilities = videoCapabilities,
-            cameraSwitchEnabled = cameraSwitchEnabled,
             isSettingsOpen = isSettingsOpen,
-            onSwitchCameraClick = onSwitchCameraClick,
+            isFilterPanelOpen = isFilterPanelOpen,
+            onFilterClick = onFilterClick,
             onVideoTorchToggle = onVideoTorchToggle,
             onVideoStabilizationModeChange = onVideoStabilizationModeChange,
             onVideoResolutionClick = onVideoResolutionClick,
             onVideoFpsClick = onVideoFpsClick,
             onSettingsClick = onSettingsClick,
-            modifier = modifier
+            modifier = spacedModifier
         )
         return
     }
 
     val colorScheme = MaterialTheme.colorScheme
     Row(
-        modifier = modifier
+        modifier = spacedModifier
             .fillMaxWidth()
             .height(52.dp)
             .padding(horizontal = 16.dp),
@@ -202,7 +206,7 @@ internal fun M3CameraTopBar(
             }
         }
 
-        // Right: Unified Tonal Action Pill (Switch Camera, Quick Settings) — aligns with Video top bar
+        // Right: Unified Tonal Action Pill (Look controls, Quick Settings) — aligns with Video top bar
         GlassSurface(modifier = Modifier.height(38.dp), shape = CircleShape) {
             Row(
                 modifier = Modifier.padding(horizontal = 3.dp),
@@ -210,14 +214,13 @@ internal fun M3CameraTopBar(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 M3TopBarIconButton(
-                    selected = false,
-                    enabled = cameraSwitchEnabled,
-                    onClick = onSwitchCameraClick,
-                    contentDescription = stringResource(R.string.switch_camera)
+                    selected = isFilterPanelOpen,
+                    onClick = onFilterClick,
+                    contentDescription = stringResource(R.string.filters_panel)
                 ) { tint ->
                     Icon(
-                        imageVector = AppIcons.Cameraswitch,
-                        contentDescription = stringResource(R.string.switch_camera),
+                        imageVector = AppIcons.ColorFilters,
+                        contentDescription = stringResource(R.string.filters_panel),
                         tint = tint,
                         modifier = Modifier.size(18.dp).autoRotate()
                     )
@@ -246,9 +249,9 @@ private fun M3VideoTopBar(
     recordingElapsedMs: Long,
     videoConfig: VideoConfig,
     videoCapabilities: VideoCapabilities,
-    cameraSwitchEnabled: Boolean,
     isSettingsOpen: Boolean,
-    onSwitchCameraClick: () -> Unit,
+    isFilterPanelOpen: Boolean,
+    onFilterClick: () -> Unit,
     onVideoTorchToggle: () -> Unit,
     onVideoStabilizationModeChange: (VideoStabilizationMode) -> Unit,
     onVideoResolutionClick: () -> Unit,
@@ -396,14 +399,13 @@ private fun M3VideoTopBar(
                         }
 
                         M3TopBarIconButton(
-                            selected = false,
-                            enabled = cameraSwitchEnabled,
-                            onClick = onSwitchCameraClick,
-                            contentDescription = stringResource(R.string.switch_camera)
+                            selected = isFilterPanelOpen,
+                            onClick = onFilterClick,
+                            contentDescription = stringResource(R.string.filters_panel)
                         ) { tint ->
                             Icon(
-                                imageVector = AppIcons.Cameraswitch,
-                                contentDescription = stringResource(R.string.switch_camera),
+                                imageVector = AppIcons.ColorFilters,
+                                contentDescription = stringResource(R.string.filters_panel),
                                 tint = tint,
                                 modifier = Modifier.size(18.dp).autoRotate()
                             )

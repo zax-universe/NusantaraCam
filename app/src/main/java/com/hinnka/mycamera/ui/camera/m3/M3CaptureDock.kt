@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +106,7 @@ import com.hinnka.mycamera.camera.PhotoCaptureProgress
 import com.hinnka.mycamera.data.CaptureButtonStyle
 import com.hinnka.mycamera.gallery.MediaData
 import com.hinnka.mycamera.ui.camera.CameraCaptureControlsLayout
+import com.hinnka.mycamera.ui.camera.liquidGlassCapsule
 import com.hinnka.mycamera.ui.camera.CameraCapturePlacement
 import com.hinnka.mycamera.ui.camera.CameraShootingMode
 import com.hinnka.mycamera.ui.camera.CaptureProgressRing
@@ -163,6 +166,8 @@ internal fun M3CaptureDock(
     modeSwitchEnabled: Boolean,
     onCaptureTap: () -> Unit,
     onGalleryClick: () -> Unit,
+    canSwitchCamera: Boolean,
+    onSwitchCamera: () -> Unit,
     sideControlInset: Dp?,
     shutterLift: Dp = 0.dp,
     modifier: Modifier = Modifier
@@ -318,11 +323,10 @@ internal fun M3CaptureDock(
                     }
                 }
 
-                // Right: Borderless M3 Morphing Look Toggle
-                M3LookToggleButton(
-                    isOpen = isFilterPanelOpen,
-                    enabled = !isProcessing,
-                    onClick = onFilterClick,
+                // Right: Borderless M3 Camera Switch (moved from the top bar; look controls live there now)
+                M3CameraSwitchButton(
+                    enabled = canSwitchCamera && !isProcessing,
+                    onClick = onSwitchCamera,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .padding(end = sideInset)
@@ -527,6 +531,37 @@ private fun M3LookToggleButton(
             Icon(
                 imageVector = AppIcons.ColorFilters,
                 contentDescription = stringResource(R.string.filters_panel),
+                tint = contentColor,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun M3CameraSwitchButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val contentColor = when {
+        !enabled -> colorScheme.onSurface.copy(alpha = 0.38f)
+        else -> colorScheme.onSurface
+    }
+
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = RoundedCornerShape(26.dp),
+        color = colorScheme.surfaceContainerHigh,
+        contentColor = contentColor
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = AppIcons.Cameraswitch,
+                contentDescription = stringResource(R.string.switch_camera),
                 tint = contentColor,
                 modifier = Modifier.size(24.dp)
             )
@@ -873,10 +908,432 @@ private fun M3CaptureModeSwitcher(
     val selectedIndex = modes.indexOf(shootingMode)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnModeSelected by rememberUpdatedState(onModeSelected)
-    val scope = rememberCoroutineScope()
     val itemCenters = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
-    val rowOffset = remember { Animatable(0f) }
-    var positioned by remember { mutableStateOf(false) }
+    val itemWidths = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
+    var rowLeft by remember { mutableFloatStateOf(0f) }
+
+    fun isSelectable(mode: CameraShootingMode): Boolean = enabled && when (mode) {
+        CameraShootingMode.PROFESSIONAL -> professionalModeEnabled
+        CameraShootingMode.ULTRA_HIGH_RESOLUTION -> ultraHighResolutionModeEnabled
+        else -> true
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(M3ModeSwitcherHeight),
+        contentAlignment = Alignment.Center
+    ) {
+        val measured = itemCenters.none { it.isNaN() } && itemWidths.none { it.isNaN() }
+        // Liquid-glass capsule that slides over the fixed, centered mode labels.
+        val capsuleTargetX = if (measured && selectedIndex >= 0) {
+            rowLeft + itemCenters[selectedIndex] - itemWidths[selectedIndex] / 2f
+        } else null
+        val capsuleOffset by animateDpAsState(
+            targetValue = (capsuleTargetX ?: 0f).dp,
+            animationSpec = M3Motion.defaultSpatial(),
+            label = "m3ModeGlassCapsuleX"
+        )
+        val capsuleWidth = if (measured && selectedIndex >= 0) itemWidths[selectedIndex].dp else 0.dp
+
+        Box(
+            modifier = Modifier
+                .offset(x = capsuleOffset)
+                .size(width = capsuleWidth, height = 34.dp)
+                .graphicsLayer { alpha = if (capsuleTargetX != null) 1f else 0f }
+                .liquidGlassCapsule(CircleShape)
+        )
+
+        Row(
+            modifier = Modifier
+                .onPlaced { rowLeft = it.positionInParent().x }
+                .graphicsLayer { alpha = if (measured) 1f else 0f },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            modes.forEachIndexed { index, mode ->
+                val isSelected = mode == shootingMode
+                val itemEnabled = isSelectable(mode)
+                val pillFg by animateColorAsState(
+                    targetValue = when {
+                        isSelected -> colorScheme.onSurface
+                        itemEnabled -> colorScheme.onSurfaceVariant
+                        else -> colorScheme.onSurface.copy(alpha = 0.34f)
+                    },
+                    animationSpec = M3Motion.fastEffects(),
+                    label = "m3ModePillFg"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .onPlaced { coordinates ->
+                            itemCenters[index] =
+                                coordinates.positionInParent().x + coordinates.size.width / 2f
+                            itemWidths[index] = coordinates.size.width.toFloat()
+                        }
+                        .height(34.dp)
+                        .semantics { this.selected = isSelected }
+                        .clickable(enabled = itemEnabled, role = Role.Tab) {
+                            currentOnModeSelected(mode)
+                        }
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(mode.labelRes),
+                        color = pillFg,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Signature Material 3 Expressive "Photon" Orbital Shutter Button.
+ *
+ * Inspired by optical precision instruments and the Photon (光子) name without clichés:
+ * - Outer track: two symmetric luminous optical arcs broken along the diagonal axis, with a pair
+ *   of crisp Photon nodes suspended cleanly inside the open gaps—leaving a wide transparent
+ *   breathing gap around the pure circular core.
+ * - Kinetic capture feedback: pressing springs inward while the twin arcs & Photon nodes sweep
+ *   +60° along the orbit; during video recording the orbit glides continuously while the core
+ *   morphs into a rounded stop square.
+ * - Progress morphing: when capture or multi-exposure progress rings appear, the gaps seamlessly
+ *   close into a full 360° ring to frame the progress arc cleanly.
+ */
+@Composable
+internal fun M3CaptureButton(
+    captureMode: CaptureMode,
+    isProfessionalMode: Boolean,
+    isCapturing: Boolean,
+    photoCaptureProgress: PhotoCaptureProgress?,
+    isBurstCapturing: Boolean,
+    isVideoRecording: Boolean,
+    isVideoProcessing: Boolean,
+    isPaused: Boolean,
+    allowLongPress: Boolean,
+    multipleExposureEnabled: Boolean,
+    multipleExposureProgress: Float,
+    customStyle: CaptureButtonStyle,
+    customColor: Int,
+    customImagePath: String?,
+    onTap: () -> Unit,
+    onLongPressStart: () -> Unit,
+    onLongPressEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val progressColor = colorScheme.primary
+    val showMultipleExposureProgress = captureMode.isPhoto && multipleExposureEnabled
+    val showCaptureProgress = captureMode.isPhoto && isCapturing
+    val showVideoProcessingProgress = captureMode == CaptureMode.VIDEO && isVideoProcessing
+    val showActivityProgress = showCaptureProgress || showVideoProcessingProgress
+    val progressRingCount = (if (showMultipleExposureProgress) 1 else 0) +
+        (if (showActivityProgress) 1 else 0)
+
+    val infiniteTransition = rememberInfiniteTransition(label = "m3ShutterInfinite")
+    var isPressed by remember { mutableStateOf(false) }
+    val customImage = remember(customImagePath) {
+        customImagePath?.let(::File)?.takeIf(File::isFile)
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed || isCapturing || isVideoProcessing) 0.92f else 1f,
+        animationSpec = M3Motion.fastSpatial(),
+        label = "m3ShutterScale"
+    )
+    // Orbital sweep on shutter press; seamless 180° loop while video recording
+    val pressOrbitSweep by animateFloatAsState(
+        targetValue = if (isPressed || isCapturing) 60f else 0f,
+        animationSpec = M3Motion.fastSpatial(),
+        label = "m3PhotonOrbitSweep"
+    )
+    val orbitGapDegrees by animateFloatAsState(
+        targetValue = if (progressRingCount > 0) 0f else 26f,
+        animationSpec = M3Motion.defaultSpatial(),
+        label = "m3PhotonOrbitGap"
+    )
+    val photonNodeAlpha by animateFloatAsState(
+        targetValue = if (progressRingCount > 0) 0f else 1f,
+        animationSpec = M3Motion.fastEffects(),
+        label = "m3PhotonNodeAlpha"
+    )
+    val recordingOrbitRotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 180f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "m3VideoOrbitSpin"
+    )
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "m3VideoPulse"
+    )
+    val rotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+        label = "m3ProgressRotation"
+    )
+    val captureProgress = rememberPhotoCaptureProgress(
+        photoCaptureProgress.takeIf { isCapturing && captureMode.isPhoto }
+    )
+    val currentDisabled by rememberUpdatedState(
+        isCapturing || isVideoProcessing || (captureMode == CaptureMode.VIDEO && isVideoRecording)
+    )
+
+    // Monochrome M3 camera accent hierarchy, all white/neutral:
+    // 1. Shutter core: white record/focal accent (`expressiveVividAccent` / `M3VideoRecordAccent`)
+    // 2. Shutter outer Photon orbit: white luminous ring (`primary` / `error`)
+    // 3. Bottom mode active pill: neutral tonal `secondaryContainer`
+    val outerRingColor by animateColorAsState(
+        targetValue = when {
+            captureMode == CaptureMode.VIDEO && isVideoRecording -> {
+                if (isPaused) colorScheme.onSurfaceVariant else colorScheme.error.copy(alpha = pulseAlpha)
+            }
+            captureMode == CaptureMode.VIDEO -> colorScheme.error
+            else -> colorScheme.primary
+        },
+        animationSpec = M3Motion.fastEffects(),
+        label = "m3OuterRingColor"
+    )
+
+    val centerPadding by animateDpAsState(
+        targetValue = when {
+            captureMode == CaptureMode.VIDEO && isVideoRecording -> 20.dp
+            progressRingCount > 0 -> CaptureProgressRingDefaults.contentPadding(progressRingCount) + 2.dp
+            else -> 5.5.dp
+        },
+        animationSpec = M3Motion.dpFastSpatial(),
+        label = "m3CenterPadding"
+    )
+    val centerCorner by animateDpAsState(
+        targetValue = if (captureMode == CaptureMode.VIDEO && isVideoRecording) 10.dp else 36.dp,
+        animationSpec = M3Motion.dpFastSpatial(),
+        label = "m3CenterCorner"
+    )
+
+    val useCustomAppearance = captureMode != CaptureMode.VIDEO
+    val hasCustomImage = useCustomAppearance && customStyle == CaptureButtonStyle.IMAGE && customImage != null
+    val innerColor by animateColorAsState(
+        targetValue = when {
+            captureMode == CaptureMode.VIDEO -> M3VideoRecordAccent
+            useCustomAppearance && customStyle == CaptureButtonStyle.COLOR -> Color(customColor)
+            else -> colorScheme.expressiveVividAccent
+        },
+        animationSpec = M3Motion.fastEffects(),
+        label = "m3InnerColor"
+    )
+
+    // Base -45° places the twin Photon nodes on the top-right / bottom-left optical diagonal
+    val orbitAngleDegrees = -45f + pressOrbitSweep +
+        if (captureMode == CaptureMode.VIDEO && isVideoRecording && !isPaused) recordingOrbitRotation else 0f
+
+    // Clean transparent breathing gap between the orbital ring and the pure circular core
+    Box(
+        modifier = modifier
+            .size(M3ShutterSize)
+            .scale(scale)
+            .pointerInput(allowLongPress) {
+                var isLongPressStarted = false
+                detectTapGestures(
+                    onTap = {
+                        if (!isCapturing && !isVideoProcessing) onTap()
+                    },
+                    onLongPress = if (allowLongPress) {
+                        {
+                            if (!currentDisabled) {
+                                isLongPressStarted = true
+                                onLongPressStart()
+                            }
+                        }
+                    } else null,
+                    onPress = {
+                        isPressed = true
+                        isLongPressStarted = false
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            isPressed = false
+                            if (isLongPressStarted) onLongPressEnd()
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 2.dp.toPx()
+            val orbitDiameter = size.minDimension - strokePx
+            val orbitRadius = orbitDiameter / 2f
+            val arcTopLeft = Offset(
+                x = (size.width - orbitDiameter) / 2f,
+                y = (size.height - orbitDiameter) / 2f
+            )
+            val arcSize = Size(orbitDiameter, orbitDiameter)
+            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+
+            if (orbitGapDegrees <= 0.5f) {
+                drawArc(
+                    color = outerRingColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = stroke
+                )
+            } else {
+                val halfGap = orbitGapDegrees / 2f
+                val arcSweep = 180f - orbitGapDegrees
+                // Two symmetric optical orbit arcs
+                drawArc(
+                    color = outerRingColor,
+                    startAngle = orbitAngleDegrees + halfGap,
+                    sweepAngle = arcSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = stroke
+                )
+                drawArc(
+                    color = outerRingColor,
+                    startAngle = orbitAngleDegrees + 180f + halfGap,
+                    sweepAngle = arcSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = stroke
+                )
+
+                // Twin Photon nodes suspended cleanly in the center of each gap
+                if (photonNodeAlpha > 0.01f) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val nodeRadius = 1.8.dp.toPx()
+                    val nodeColor = outerRingColor.copy(alpha = outerRingColor.alpha * photonNodeAlpha)
+                    val angle1Rad = orbitAngleDegrees * (PI / 180.0)
+                    val angle2Rad = (orbitAngleDegrees + 180f) * (PI / 180.0)
+
+                    drawCircle(
+                        color = nodeColor,
+                        radius = nodeRadius,
+                        center = Offset(
+                            x = cx + (orbitRadius * cos(angle1Rad)).toFloat(),
+                            y = cy + (orbitRadius * sin(angle1Rad)).toFloat()
+                        )
+                    )
+                    drawCircle(
+                        color = nodeColor,
+                        radius = nodeRadius,
+                        center = Offset(
+                            x = cx + (orbitRadius * cos(angle2Rad)).toFloat(),
+                            y = cy + (orbitRadius * sin(angle2Rad)).toFloat()
+                        )
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .padding(centerPadding)
+                .fillMaxSize()
+                .clip(RoundedCornerShape(centerCorner))
+                .background(innerColor)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.62f),
+                            Color.White.copy(alpha = 0.16f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(centerCorner)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (hasCustomImage) {
+                AsyncImage(
+                    model = customImage,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .autoRotate(matchParentSize = true)
+                )
+            }
+        }
+
+        if (showMultipleExposureProgress) {
+            CaptureProgressRing(
+                color = colorScheme.tertiary,
+                startAngle = -90f,
+                sweepAngle = 360f * multipleExposureProgress.coerceIn(0f, 1f)
+            )
+        }
+        if (showActivityProgress) {
+            val isWaitingForCapture = showCaptureProgress && !isBurstCapturing &&
+                captureProgress.value >= 0.95f
+            val isIndeterminate = isBurstCapturing || showVideoProcessingProgress || isWaitingForCapture
+            CaptureProgressRing(
+                color = progressColor,
+                startAngle = if (isIndeterminate) rotation - 90f else -90f,
+                sweepAngle = when {
+                    isWaitingForCapture -> 360f * 0.95f
+                    isIndeterminate -> 90f
+                    else -> 360f * captureProgress.value
+                },
+                inset = CaptureProgressRingDefaults.OuterInset +
+                    if (showMultipleExposureProgress) CaptureProgressRingDefaults.RingSpacing else 0.dp,
+                modifier = if (isIndeterminate) Modifier.progressSemantics()
+                else Modifier.progressSemantics(captureProgress.value)
+            )
+        }
+    }
+}
+
+/**
+ * Open Scrollable M3 Mode Switcher.
+ * No enclosed outer pill frame—honestly communicates continuous horizontal scrolling across
+ * 3–5 shooting modes while highlighting the centered active mode with a tonal M3 pill.
+ */
+@Composable
+private fun M3CaptureModeSwitcher(
+    shootingMode: CameraShootingMode,
+    professionalModeEnabled: Boolean,
+    showUltraHighResolution: Boolean,
+    ultraHighResolutionModeEnabled: Boolean,
+    enabled: Boolean,
+    onModeSelected: (CameraShootingMode) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val modes = remember(showUltraHighResolution) {
+        CameraShootingMode.entries.filter { mode ->
+            when (mode) {
+                CameraShootingMode.PORTRAIT -> CaptureMode.PORTRAIT.isAvailable
+                CameraShootingMode.ULTRA_HIGH_RESOLUTION -> showUltraHighResolution
+                else -> true
+            }
+        }
+    }
+    val selectedIndex = modes.indexOf(shootingMode)
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOnModeSelected by rememberUpdatedState(onModeSelected)
+    val itemCenters = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
+    val itemWidths = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
+    var rowLeft by remember { mutableFloatStateOf(0f) }
 
     fun isSelectable(mode: CameraShootingMode): Boolean = enabled && when (mode) {
         CameraShootingMode.PROFESSIONAL -> professionalModeEnabled

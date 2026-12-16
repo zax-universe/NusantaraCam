@@ -35,6 +35,9 @@ import com.hinnka.mycamera.video.VideoResolutionPreset
 import com.hinnka.mycamera.video.VideoStabilizationMode
 import com.hinnka.mycamera.ui.icons.AppIcons
 
+/** Single vertical offset applied to the classic top control row in every capture mode. */
+private val CameraTopBarTopSpacing = 8.dp
+
 @Composable
 fun CameraTopBar(
     captureMode: CaptureMode,
@@ -79,7 +82,7 @@ fun CameraTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 32.dp, bottom = 8.dp),
+            .padding(top = 32.dp + CameraTopBarTopSpacing, bottom = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -185,7 +188,7 @@ private fun VideoTopBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 24.dp, start = 8.dp, end = 8.dp)
+            .padding(top = 24.dp + CameraTopBarTopSpacing, start = 8.dp, end = 8.dp)
             .height(56.dp),
         contentAlignment = Alignment.Center
     ) {
