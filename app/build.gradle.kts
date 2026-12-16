@@ -14,8 +14,8 @@ android {
         applicationId = "id.nsc.nscam"
         minSdk = 26
         targetSdk = 36
-        versionCode = 116
-        versionName = "1.5.10"
+        versionCode = 117
+        versionName = "1.5.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         
