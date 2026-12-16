@@ -22,6 +22,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +72,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
@@ -86,6 +91,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -107,7 +113,9 @@ import com.hinnka.mycamera.camera.PhotoCaptureProgress
 import com.hinnka.mycamera.data.CaptureButtonStyle
 import com.hinnka.mycamera.gallery.MediaData
 import com.hinnka.mycamera.ui.camera.CameraCaptureControlsLayout
-import com.hinnka.mycamera.ui.camera.liquidGlassCapsule
+import com.hinnka.mycamera.ui.camera.LiquidIndicatorState
+import com.hinnka.mycamera.ui.camera.drawLiquidIndicator
+import com.hinnka.mycamera.ui.camera.liquidGlassTrack
 import com.hinnka.mycamera.ui.camera.CameraCapturePlacement
 import com.hinnka.mycamera.ui.camera.CameraShootingMode
 import com.hinnka.mycamera.ui.camera.CaptureProgressRing
@@ -139,6 +147,8 @@ import kotlin.math.sin
 private val M3ShutterSize = 72.dp
 private val M3SideActionSize = 52.dp
 private val M3ModeSwitcherHeight = 36.dp
+private val M3ModeSwitcherInset = 4.dp
+private val M3ModeItemHeight = M3ModeSwitcherHeight - M3ModeSwitcherInset * 2
 internal val M3ModeSwitcherTopSpacing = 20.dp
 internal val M3ModeAreaHeight = M3ModeSwitcherHeight + 8.dp
 internal val M3CaptureDockCollapsedHeight = M3ShutterSize + M3ModeSwitcherTopSpacing + M3ModeAreaHeight
@@ -883,9 +893,12 @@ internal fun M3CaptureButton(
 }
 
 /**
- * Open Scrollable M3 Mode Switcher.
- * No enclosed outer pill frame—honestly communicates continuous horizontal scrolling across
- * 3–5 shooting modes while highlighting the centered active mode with a tonal M3 pill.
+ * Liquid-glass M3 mode switcher.
+ *
+ * Every shooting mode sits inside ONE glass capsule. A glass lens slides behind the active label:
+ * its leading edge runs ahead of the trailing edge, so it stretches while travelling and springs
+ * back to the label width when it lands. If the labels are wider than the screen the capsule
+ * scrolls and keeps the active mode centred.
  */
 @Composable
 private fun M3CaptureModeSwitcher(
@@ -897,6 +910,7 @@ private fun M3CaptureModeSwitcher(
     onModeSelected: (CameraShootingMode) -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
     val modes = remember(showUltraHighResolution) {
         CameraShootingMode.entries.filter { mode ->
             when (mode) {
@@ -907,11 +921,37 @@ private fun M3CaptureModeSwitcher(
         }
     }
     val selectedIndex = modes.indexOf(shootingMode)
-    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnModeSelected by rememberUpdatedState(onModeSelected)
-    val itemCenters = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
-    val itemWidths = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
-    var rowLeft by remember { mutableFloatStateOf(0f) }
+
+    // Left/right edge of every label, measured inside the scrolling row.
+    val itemLefts = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
+    val itemRights = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
+    val indicator = remember { LiquidIndicatorState() }
+    val scrollState = rememberScrollState()
+    var viewportPx by remember { mutableIntStateOf(0) }
+
+    val measured = itemLefts.none { it.isNaN() } && itemRights.none { it.isNaN() }
+    val targetLeft = itemLefts.getOrNull(selectedIndex)
+    val targetRight = itemRights.getOrNull(selectedIndex)
+
+    LaunchedEffect(measured, targetLeft, targetRight) {
+        if (measured && targetLeft != null && targetRight != null) {
+            indicator.moveTo(targetLeft, targetRight)
+        } else {
+            indicator.hide()
+        }
+    }
+
+    // Only matters when the labels overflow: glide the active mode to the middle of the capsule.
+    LaunchedEffect(measured, targetLeft, targetRight, viewportPx, scrollState.maxValue) {
+        if (!measured || targetLeft == null || targetRight == null) return@LaunchedEffect
+        if (scrollState.maxValue <= 0 || viewportPx <= 0) return@LaunchedEffect
+        val center = with(density) { M3ModeSwitcherInset.toPx() } + (targetLeft + targetRight) / 2f
+        scrollState.animateScrollTo(
+            (center - viewportPx / 2f).roundToInt().coerceIn(0, scrollState.maxValue),
+            M3Motion.defaultSpatial<Float>()
+        )
+    }
 
     fun isSelectable(mode: CameraShootingMode): Boolean = enabled && when (mode) {
         CameraShootingMode.PROFESSIONAL -> professionalModeEnabled
@@ -925,71 +965,71 @@ private fun M3CaptureModeSwitcher(
             .height(M3ModeSwitcherHeight),
         contentAlignment = Alignment.Center
     ) {
-        val measured = itemCenters.none { it.isNaN() } && itemWidths.none { it.isNaN() }
-        // Liquid-glass capsule that slides over the fixed, centered mode labels.
-        val capsuleTargetX = if (measured && selectedIndex >= 0) {
-            rowLeft + itemCenters[selectedIndex] - itemWidths[selectedIndex] / 2f
-        } else null
-        val density = LocalDensity.current
-        val capsuleOffset by animateDpAsState(
-            targetValue = with(density) { (capsuleTargetX ?: 0f).toDp() },
-            animationSpec = M3Motion.defaultSpatial(),
-            label = "m3ModeGlassCapsuleX"
-        )
-        val capsuleWidth = if (measured && selectedIndex >= 0) {
-            with(density) { itemWidths[selectedIndex].toDp() }
-        } else 0.dp
-
         Box(
             modifier = Modifier
-                .offset(x = capsuleOffset)
-                .size(width = capsuleWidth, height = 34.dp)
-                .graphicsLayer { alpha = if (capsuleTargetX != null) 1f else 0f }
-                .liquidGlassCapsule(CircleShape)
-        )
-
-        Row(
-            modifier = Modifier
-                .onPlaced { rowLeft = it.positionInParent().x }
-                .graphicsLayer { alpha = if (measured) 1f else 0f },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .widthIn(max = (maxWidth - 32.dp).coerceAtLeast(0.dp))
+                .height(M3ModeSwitcherHeight)
+                .liquidGlassTrack(CircleShape)
         ) {
-            modes.forEachIndexed { index, mode ->
-                val isSelected = mode == shootingMode
-                val itemEnabled = isSelectable(mode)
-                val pillFg by animateColorAsState(
-                    targetValue = when {
-                        isSelected -> colorScheme.onSurface
-                        itemEnabled -> colorScheme.onSurfaceVariant
-                        else -> colorScheme.onSurface.copy(alpha = 0.34f)
-                    },
-                    animationSpec = M3Motion.fastEffects(),
-                    label = "m3ModePillFg"
-                )
+            Box(
+                modifier = Modifier
+                    .onSizeChanged { viewportPx = it.width }
+                    .horizontalScroll(scrollState)
+                    .padding(M3ModeSwitcherInset)
+                    .drawBehind { drawLiquidIndicator(indicator) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    modes.forEachIndexed { index, mode ->
+                        val isSelected = mode == shootingMode
+                        val itemEnabled = isSelectable(mode)
+                        val labelColor by animateColorAsState(
+                            targetValue = when {
+                                isSelected -> colorScheme.onSurface
+                                itemEnabled -> colorScheme.onSurface.copy(alpha = 0.72f)
+                                else -> colorScheme.onSurface.copy(alpha = 0.34f)
+                            },
+                            animationSpec = M3Motion.fastEffects(),
+                            label = "m3ModeLabelColor"
+                        )
+                        val labelScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.05f else 1f,
+                            animationSpec = M3Motion.fastSpatial(),
+                            label = "m3ModeLabelScale"
+                        )
 
-                Box(
-                    modifier = Modifier
-                        .onPlaced { coordinates ->
-                            itemCenters[index] =
-                                coordinates.positionInParent().x + coordinates.size.width / 2f
-                            itemWidths[index] = coordinates.size.width.toFloat()
+                        Box(
+                            modifier = Modifier
+                                .onPlaced { coordinates ->
+                                    val x = coordinates.positionInParent().x
+                                    val right = x + coordinates.size.width
+                                    if (itemLefts[index] != x) itemLefts[index] = x
+                                    if (itemRights[index] != right) itemRights[index] = right
+                                }
+                                .height(M3ModeItemHeight)
+                                .semantics { this.selected = isSelected }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = itemEnabled,
+                                    role = Role.Tab
+                                ) { currentOnModeSelected(mode) }
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(mode.labelRes),
+                                color = labelColor,
+                                style = MaterialTheme.typography.labelLarge,
+                                // Constant weight: a weight change would resize the label and make the lens jump.
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = labelScale
+                                    scaleY = labelScale
+                                }
+                            )
                         }
-                        .height(34.dp)
-                        .semantics { this.selected = isSelected }
-                        .clickable(enabled = itemEnabled, role = Role.Tab) {
-                            currentOnModeSelected(mode)
-                        }
-                        .padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(mode.labelRes),
-                        color = pillFg,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
+                    }
                 }
             }
         }

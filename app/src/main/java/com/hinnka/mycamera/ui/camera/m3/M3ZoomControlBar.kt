@@ -3,9 +3,15 @@ package com.hinnka.mycamera.ui.camera.m3
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,6 +20,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -49,19 +57,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hinnka.mycamera.R
@@ -69,6 +93,10 @@ import com.hinnka.mycamera.camera.CameraInfo
 import com.hinnka.mycamera.camera.LensType
 import com.hinnka.mycamera.camera.MeteringMode
 import com.hinnka.mycamera.ui.camera.MeteringModeButton
+import com.hinnka.mycamera.ui.camera.LiquidIndicatorState
+import com.hinnka.mycamera.ui.camera.drawLiquidGlassLens
+import com.hinnka.mycamera.ui.camera.drawLiquidIndicator
+import com.hinnka.mycamera.ui.camera.liquidGlassTrack
 import com.hinnka.mycamera.ui.camera.ZoomDisplayMode
 import com.hinnka.mycamera.ui.camera.ZoomStopItem
 import com.hinnka.mycamera.ui.camera.autoRotate
@@ -87,11 +115,20 @@ import com.hinnka.mycamera.ui.theme.tabularNumerals
 import com.hinnka.mycamera.viewmodel.CameraViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.exp
 import kotlin.math.PI
 import kotlin.math.ln
 
 internal val M3ZoomBarHeight = 36.dp
+
+// Wave ruler that floats above the zoom buttons while the zoom is being dragged / pinched.
+private val M3WaveRulerHeight = 76.dp
+private val M3WaveRulerGap = 10.dp
+private val M3WaveRulerSidePadding = 20.dp
+private val M3WaveRulerCrestRadius = 72.dp
+private val M3WaveRulerAmplitude = 20.dp
 
 /**
  * Material 3 Horizontal Zoom Control Bar.
@@ -151,6 +188,9 @@ internal fun M3ZoomControlBar(
     var customZoomStop by remember { mutableStateOf<Float?>(null) }
     var replacedStopIndex by remember { mutableIntStateOf(-1) }
     var originalStopRatio by remember { mutableFloatStateOf(0f) }
+
+    // The wave ruler (drag sideways / pinch) floats above the buttons; the curved dial (swipe up) keeps its own layer.
+    val rulerActive = isContinuousZooming && !isDialMode
 
     fun closeContinuousZoomBar() {
         if (!isContinuousZooming) return
@@ -315,8 +355,12 @@ internal fun M3ZoomControlBar(
                                 if (isContinuousZooming) {
                                     change.consume()
                                     lastInteractionTime = System.currentTimeMillis()
-                                    val sensitivity = 0.002f
-                                    val newZoom = (internalZoomRatio * exp(-delta.x.toDouble() * sensitivity).toFloat())
+                                    // The wave crest sits at the zoom's position on a min..max axis, so dragging
+                                    // right moves the crest right (zoom in) and the crest follows the finger.
+                                    val usablePx = (size.width - 2 * M3WaveRulerSidePadding.toPx()).coerceAtLeast(1f)
+                                    val lnRange = ln(maxZoom / minZoom).coerceAtLeast(0.01f)
+                                    val gain = (3f / lnRange).coerceIn(0.5f, 1f)
+                                    val newZoom = (internalZoomRatio * exp((delta.x / usablePx * lnRange * gain).toDouble()).toFloat())
                                         .coerceIn(minZoom, maxZoom)
                                     internalZoomRatio = newZoom
                                     onZoomChange(newZoom)
@@ -333,7 +377,7 @@ internal fun M3ZoomControlBar(
         contentAlignment = Alignment.Center
     ) {
         AnimatedVisibility(
-            visible = !isContinuousZooming,
+            visible = !(isContinuousZooming && isDialMode),
             enter = fadeIn(M3Motion.fastEffects()) + expandHorizontally(),
             exit = fadeOut(M3Motion.fastEffects()) + shrinkHorizontally(),
             modifier = Modifier.align(Alignment.CenterStart)
@@ -356,7 +400,7 @@ internal fun M3ZoomControlBar(
         }
 
         AnimatedVisibility(
-            visible = !isContinuousZooming,
+            visible = !(isContinuousZooming && isDialMode),
             enter = fadeIn(M3Motion.fastEffects()) + expandHorizontally(),
             exit = fadeOut(M3Motion.fastEffects()) + shrinkHorizontally(),
             modifier = Modifier.align(Alignment.CenterEnd)
@@ -382,10 +426,55 @@ internal fun M3ZoomControlBar(
             }
         }
 
+        // Wave ruler: floats ABOVE the zoom buttons without taking any layout height.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+                    )
+                    layout(placeable.width, 0) {
+                        placeable.place(0, -placeable.height - M3WaveRulerGap.roundToPx())
+                    }
+                }
+        ) {
+            AnimatedVisibility(
+                visible = rulerActive && isCameraReady,
+                enter = fadeIn(M3Motion.fastEffects()) +
+                    slideInVertically(animationSpec = M3Motion.offsetSpatial()) { it / 3 } +
+                    scaleIn(
+                        animationSpec = M3Motion.defaultSpatial(),
+                        initialScale = 0.92f,
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    ),
+                exit = fadeOut(M3Motion.fastEffects()) +
+                    slideOutVertically(animationSpec = M3Motion.offsetSpatial()) { it / 3 } +
+                    scaleOut(
+                        animationSpec = M3Motion.defaultSpatial(),
+                        targetScale = 0.92f,
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    )
+            ) {
+                M3WaveZoomRuler(
+                    zoomRatio = frontZoomRatio ?: internalZoomRatio,
+                    minZoom = minZoom,
+                    maxZoom = maxZoom,
+                    stops = if (frontZoomRatio != null) includeCurrentZoomStop(zoomStops, frontZoomRatio) else zoomStops,
+                    mainCamera = mainCamera,
+                    displayMode = displayMode,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(M3WaveRulerHeight)
+                )
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .padding(horizontal = if (isContinuousZooming) 0.dp else 44.dp)
+                .padding(horizontal = if (isContinuousZooming && isDialMode) 0.dp else 44.dp)
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
@@ -394,15 +483,6 @@ internal fun M3ZoomControlBar(
                     modifier = Modifier.size(20.dp),
                     color = colorScheme.primary,
                     strokeWidth = 2.dp
-                )
-            } else if (isContinuousZooming && !isDialMode) {
-                M3ContinuousZoomRuler(
-                    zoomRatio = frontZoomRatio ?: internalZoomRatio,
-                    minZoom = minZoom,
-                    maxZoom = maxZoom,
-                    mainCamera = mainCamera,
-                    displayMode = displayMode,
-                    modifier = Modifier.fillMaxSize()
                 )
             } else {
                 val effectiveStops = remember(zoomStops, customZoomStop, replacedStopIndex, frontZoomRatio) {
@@ -426,6 +506,7 @@ internal fun M3ZoomControlBar(
                     currentCameraId = currentCameraIdState,
                     mainCamera = mainCamera,
                     displayMode = displayMode,
+                    rulerActive = rulerActive,
                     onZoomChange = { stop ->
                         val targetStop = if (customZoomStop != null && stop == customZoomStop) originalStopRatio else stop
                         if (frontZoomRatio == null || abs(stop - frontZoomRatio) > 0.01f) {
@@ -455,149 +536,199 @@ private fun M3DiscreteZoomPill(
     currentCameraId: String,
     mainCamera: CameraInfo?,
     displayMode: ZoomDisplayMode,
+    rulerActive: Boolean,
     onZoomChange: (Float) -> Unit,
     onLensSwitch: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val showCurrentFrontZoom = mainCamera?.lensType == LensType.FRONT
     val totalCount = stopItems.size + macroCameras.size
     val compact = totalCount > 5
     val scrollState = rememberScrollState()
 
-    // Exact 36.dp height matching both flanking action circles
+    // Index space: stops first, then macro lenses.
+    val isCurrentMacro = macroCameras.any { it.cameraId == currentCameraId }
+    val selectedStopIndex = if (isCurrentMacro) -1 else stopItems.indices.minByOrNull {
+        val item = stopItems[it]
+        if (item.containsCamera(currentCameraId) && abs(item.zoomRatio - zoomRatio) <= 0.01f) {
+            -1f
+        } else {
+            abs(item.zoomRatio - zoomRatio)
+        }
+    }
+    val reportedIndex = when {
+        isCurrentMacro -> stopItems.size + macroCameras.indexOfFirst { it.cameraId == currentCameraId }
+        selectedStopIndex != null && abs(stopItems[selectedStopIndex].zoomRatio - zoomRatio) <= 0.01f -> selectedStopIndex
+        else -> -1
+    }
+
+    // A tap moves the glass immediately; the zoom itself may take a moment to arrive at the stop.
+    var pendingIndex by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(reportedIndex) { if (reportedIndex == pendingIndex) pendingIndex = -1 }
+    LaunchedEffect(pendingIndex) {
+        if (pendingIndex >= 0) {
+            delay(1200)
+            pendingIndex = -1
+        }
+    }
+    LaunchedEffect(rulerActive) { if (rulerActive) pendingIndex = -1 }
+    val activeIndex = if (pendingIndex in 0 until totalCount) pendingIndex else reportedIndex
+
+    val itemLefts = remember(totalCount) { mutableStateListOf(*Array(totalCount) { Float.NaN }) }
+    val itemRights = remember(totalCount) { mutableStateListOf(*Array(totalCount) { Float.NaN }) }
+    val indicator = remember { LiquidIndicatorState() }
+    val measured = itemLefts.none { it.isNaN() } && itemRights.none { it.isNaN() }
+    val targetLeft = itemLefts.getOrNull(activeIndex)
+    val targetRight = itemRights.getOrNull(activeIndex)
+    LaunchedEffect(measured, targetLeft, targetRight) {
+        if (measured && targetLeft != null && targetRight != null) {
+            indicator.moveTo(targetLeft, targetRight)
+        } else {
+            indicator.hide()
+        }
+    }
+    val recordBounds: (Int, LayoutCoordinates) -> Unit = { index, coordinates ->
+        if (index in itemLefts.indices) {
+            val x = coordinates.positionInParent().x
+            val right = x + coordinates.size.width
+            if (itemLefts[index] != x) itemLefts[index] = x
+            if (itemRights[index] != right) itemRights[index] = right
+        }
+    }
+
+    // One glass capsule (36.dp, same as both flanking buttons) with a lens that slides between stops.
     Surface(
-        modifier = modifier.height(M3ZoomBarHeight).glassSurface(CircleShape),
+        modifier = modifier.height(M3ZoomBarHeight).liquidGlassTrack(CircleShape),
         shape = CircleShape,
         color = Color.Transparent,
         contentColor = Color.White
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .then(if (compact) Modifier.horizontalScroll(scrollState) else Modifier)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(4.dp)
+                .drawBehind { drawLiquidIndicator(indicator) }
         ) {
-            val isCurrentMacro = macroCameras.any { it.cameraId == currentCameraId }
-            val selectedStopIndex = if (isCurrentMacro) -1 else stopItems.indices.minByOrNull {
-                val item = stopItems[it]
-                if (item.containsCamera(currentCameraId) && abs(item.zoomRatio - zoomRatio) <= 0.01f) {
-                    -1f
-                } else {
-                    abs(item.zoomRatio - zoomRatio)
-                }
-            }
+            Row(
+                modifier = Modifier.fillMaxHeight(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                stopItems.forEachIndexed { index, item ->
+                    val stop = item.zoomRatio
+                    val isSelected = index == activeIndex
+                    val displayedZoomRatio = if (showCurrentFrontZoom && isSelected) zoomRatio else stop
+                    val label = when (displayMode) {
+                        ZoomDisplayMode.ZOOM_RATIO -> formatZoomRatioLabel(displayedZoomRatio)
+                        ZoomDisplayMode.FOCAL_LENGTH -> zoomRatioToFocalLength(displayedZoomRatio, mainCamera)
+                    } + if (item.isCustomLensStop) "*" else ""
 
-            stopItems.forEachIndexed { index, item ->
-                val stop = item.zoomRatio
-                val isSelected = index == selectedStopIndex && abs(stop - zoomRatio) <= 0.01f
-                val displayedZoomRatio = if (showCurrentFrontZoom && isSelected) zoomRatio else stop
-                val label = when (displayMode) {
-                    ZoomDisplayMode.ZOOM_RATIO -> formatZoomRatioLabel(displayedZoomRatio)
-                    ZoomDisplayMode.FOCAL_LENGTH -> zoomRatioToFocalLength(displayedZoomRatio, mainCamera)
-                } + if (item.isCustomLensStop) "*" else ""
-
-                val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) colorScheme.primary else Color.Transparent,
-                    animationSpec = M3Motion.fastEffects(),
-                    label = "m3ZoomStopBg"
-                )
-                val fgColor by animateColorAsState(
-                    targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface.copy(alpha = 0.86f),
-                    animationSpec = M3Motion.fastEffects(),
-                    label = "m3ZoomStopFg"
-                )
-                val horizontalPad by animateDpAsState(
-                    targetValue = if (isSelected) 10.dp else 7.dp,
-                    animationSpec = M3Motion.dpFastSpatial(),
-                    label = "m3ZoomStopPad"
-                )
-
-                // Uniform 28.dp height + single-line Box overlay keeps every digit on the exact same baseline
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(bgColor)
-                        .semantics { selected = isSelected }
-                        .clickable(role = Role.Button) {
-                            val cameraId = item.targetCameraId(currentCameraId)
-                            if (cameraId != null && cameraId != currentCameraId) {
-                                onLensSwitch(cameraId)
-                            } else {
-                                onZoomChange(stop)
-                            }
-                        }
-                        .padding(horizontal = horizontalPad)
-                        .autoRotate(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = fgColor,
-                        style = MaterialTheme.typography.labelMedium.tabularNumerals().copy(
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
+                    val fgColor by animateColorAsState(
+                        targetValue = if (isSelected) Color.White else Color.White.copy(alpha = 0.72f),
+                        animationSpec = M3Motion.fastEffects(),
+                        label = "m3ZoomStopFg"
                     )
-                    if (item.isLensStop && !isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 2.dp)
-                                .size(2.5.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
-                        )
-                    }
-                }
-            }
+                    val labelScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.08f else 1f,
+                        animationSpec = M3Motion.fastSpatial(),
+                        label = "m3ZoomStopScale"
+                    )
 
-            if (macroCameras.isNotEmpty()) {
-                if (stopItems.isNotEmpty()) {
+                    // Constant padding + weight: the lens must not chase labels that resize.
                     Box(
                         modifier = Modifier
-                            .width(1.dp)
-                            .height(12.dp)
-                            .background(colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
-                    )
-                }
-                macroCameras.forEach { macroCam ->
-                    val isSelected = macroCam.cameraId == currentCameraId
-                    val bgColor by animateColorAsState(
-                        targetValue = if (isSelected) colorScheme.primary else Color.Transparent,
-                        animationSpec = M3Motion.fastEffects(),
-                        label = "m3MacroBg"
-                    )
-                    val tint by animateColorAsState(
-                        targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface.copy(alpha = 0.86f),
-                        animationSpec = M3Motion.fastEffects(),
-                        label = "m3MacroTint"
-                    )
-                    Box(
-                        modifier = Modifier
+                            .onPlaced { recordBounds(index, it) }
                             .fillMaxHeight()
-                            .width(30.dp)
-                            .clip(CircleShape)
-                            .background(bgColor)
                             .semantics { selected = isSelected }
-                            .clickable(role = Role.Button) { onLensSwitch(macroCam.cameraId) }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.Button
+                            ) {
+                                pendingIndex = index
+                                val cameraId = item.targetCameraId(currentCameraId)
+                                if (cameraId != null && cameraId != currentCameraId) {
+                                    onLensSwitch(cameraId)
+                                } else {
+                                    onZoomChange(stop)
+                                }
+                            }
+                            .padding(horizontal = 9.dp)
                             .autoRotate(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = AppIcons.FilterVintage,
-                            contentDescription = stringResource(R.string.m3_camera_macro),
-                            tint = tint,
-                            modifier = Modifier.size(15.dp)
+                        Text(
+                            text = label,
+                            color = fgColor,
+                            style = MaterialTheme.typography.labelMedium.tabularNumerals().copy(
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = labelScale
+                                scaleY = labelScale
+                            }
                         )
+                        if (item.isLensStop && !isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 2.dp)
+                                    .size(2.5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.55f))
+                            )
+                        }
+                    }
+                }
+
+                if (macroCameras.isNotEmpty()) {
+                    if (stopItems.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(12.dp)
+                                .background(Color.White.copy(alpha = 0.28f))
+                        )
+                    }
+                    macroCameras.forEachIndexed { macroIndex, macroCam ->
+                        val index = stopItems.size + macroIndex
+                        val isSelected = index == activeIndex
+                        val tint by animateColorAsState(
+                            targetValue = if (isSelected) Color.White else Color.White.copy(alpha = 0.72f),
+                            animationSpec = M3Motion.fastEffects(),
+                            label = "m3MacroTint"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .onPlaced { recordBounds(index, it) }
+                                .fillMaxHeight()
+                                .width(30.dp)
+                                .semantics { selected = isSelected }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    pendingIndex = index
+                                    onLensSwitch(macroCam.cameraId)
+                                }
+                                .autoRotate(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.FilterVintage,
+                                contentDescription = stringResource(R.string.m3_camera_macro),
+                                tint = tint,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -605,90 +736,167 @@ private fun M3DiscreteZoomPill(
     }
 }
 
+/**
+ * Wave-shaped zoom ruler shown above the zoom buttons while the zoom is dragged or pinched.
+ *
+ * The axis spans min..max zoom (log scale), so the crest literally sits where the current zoom is
+ * and follows the finger. Ticks near the crest are taller and lifted along a smooth cosine bell,
+ * the baseline bulges into a small liquid hump, lens stops get accent ticks, and the readout rides
+ * on top of the crest.
+ */
 @Composable
-private fun M3ContinuousZoomRuler(
+private fun M3WaveZoomRuler(
     zoomRatio: Float,
     minZoom: Float,
     maxZoom: Float,
+    stops: List<Float>,
     mainCamera: CameraInfo?,
     displayMode: ZoomDisplayMode,
     modifier: Modifier = Modifier
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val displayLabel = when (displayMode) {
+    val textMeasurer = rememberTextMeasurer()
+    val baseStyle = MaterialTheme.typography.labelMedium.tabularNumerals()
+    val readoutStyle = remember(baseStyle) {
+        baseStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+    }
+    val label = when (displayMode) {
         ZoomDisplayMode.ZOOM_RATIO -> formatZoomRatioLabel(zoomRatio)
         ZoomDisplayMode.FOCAL_LENGTH -> zoomRatioToFocalLength(zoomRatio, mainCamera)
     }
 
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 5.dp)
-            ) {
-                val centerX = size.width / 2f
-                val bottomY = size.height
-                val currentLog = ln(zoomRatio.coerceAtLeast(0.1f))
-                val minLog = ln(minZoom.coerceAtLeast(0.1f))
-                val maxLog = ln(maxZoom.coerceAtLeast(minZoom + 0.01f))
-                val pixelsPerLogUnit = size.width * 0.55f
-                val stepLog = 0.045f
+    val minLn = ln(minZoom.coerceAtLeast(0.1f))
+    val maxLn = ln(maxZoom.coerceAtLeast(minZoom + 0.01f))
+    val rangeLn = (maxLn - minLn).coerceAtLeast(0.01f)
+    fun fractionOf(zoom: Float): Float = ((ln(zoom.coerceAtLeast(0.1f)) - minLn) / rangeLn).coerceIn(0f, 1f)
 
-                val startStep = ((minLog - currentLog) / stepLog).toInt()
-                val endStep = ((maxLog - currentLog) / stepLog).toInt()
-                for (step in startStep..endStep) {
-                    val tickLog = (currentLog / stepLog).toInt() * stepLog + step * stepLog
-                    if (tickLog < minLog - 0.001f || tickLog > maxLog + 0.001f) continue
-                    val x = centerX + (tickLog - currentLog) * pixelsPerLogUnit
-                    if (x < 0f || x > size.width) continue
-                    val edgeFade = (1f - abs(x - centerX) / (size.width * 0.52f)).coerceIn(0f, 1f)
-                    val tickIndex = (tickLog / stepLog).toInt()
-                    val isMajor = tickIndex % 5 == 0
-                    val tickHeight = if (isMajor) size.height * 0.55f else size.height * 0.30f
-                    val tickColor = if (isMajor) {
-                        colorScheme.onSurface.copy(alpha = 0.72f * edgeFade)
-                    } else {
-                        colorScheme.onSurfaceVariant.copy(alpha = 0.45f * edgeFade)
-                    }
-                    drawLine(
-                        color = tickColor,
-                        start = Offset(x, bottomY - tickHeight),
-                        end = Offset(x, bottomY),
-                        strokeWidth = if (isMajor) 2.dp.toPx() else 1.2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
+    // A touch of spring keeps the crest feeling liquid instead of glued to the raw touch events.
+    val crest = animateFloatAsState(
+        targetValue = fractionOf(zoomRatio),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 700f),
+        label = "m3WaveRulerCrest"
+    )
 
-                drawLine(
-                    color = colorScheme.primary,
-                    start = Offset(centerX, 2.dp.toPx()),
-                    end = Offset(centerX, bottomY),
-                    strokeWidth = 2.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val pad = M3WaveRulerSidePadding.toPx()
+        val usable = (w - 2 * pad).coerceAtLeast(1f)
+        val baseY = h - 6.dp.toPx()
+        val amp = M3WaveRulerAmplitude.toPx()
+        val radius = M3WaveRulerCrestRadius.toPx()
+        val cursorX = pad + crest.value * usable
 
-            Surface(
-                shape = CircleShape,
-                color = colorScheme.primary,
-                contentColor = colorScheme.onPrimary
-            ) {
-                Text(
-                    text = displayLabel,
-                    style = MaterialTheme.typography.labelMedium.tabularNumerals(),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-                )
-            }
+        // Smooth bell: 1 at the crest, 0 beyond `radius`, zero slope at both ends.
+        fun bump(x: Float): Float {
+            val d = abs(x - cursorX) / radius
+            if (d >= 1f) return 0f
+            val c = cos(d * PI.toFloat() / 2f)
+            return c * c
         }
+
+        // Baseline with a liquid hump under the crest, plus a soft filled body below it.
+        val curve = Path()
+        val body = Path()
+        val step = 3.dp.toPx()
+        var x = pad
+        val startY = baseY - amp * bump(x)
+        curve.moveTo(x, startY)
+        body.moveTo(x, baseY)
+        body.lineTo(x, startY)
+        while (x < w - pad) {
+            x = min(x + step, w - pad)
+            val y = baseY - amp * bump(x)
+            curve.lineTo(x, y)
+            body.lineTo(x, y)
+        }
+        body.lineTo(w - pad, baseY)
+        body.close()
+
+        drawPath(path = body, color = Color.Black.copy(alpha = 0.26f))
+        drawPath(
+            path = body,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.04f)),
+                startY = baseY - amp,
+                endY = baseY
+            )
+        )
+        drawPath(
+            path = curve,
+            color = Color.White.copy(alpha = 0.55f),
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        // Tick comb standing on the curve; taller and brighter toward the crest.
+        val tickCount = (usable / 6.dp.toPx()).toInt().coerceAtLeast(10)
+        for (i in 0..tickCount) {
+            val tx = pad + usable * i / tickCount
+            val b = bump(tx)
+            val major = i % 5 == 0
+            val tickBase = baseY - amp * b
+            val tickHeight = (if (major) 9.dp.toPx() else 5.dp.toPx()) + 14.dp.toPx() * b
+            val tickAlpha = (0.30f + 0.70f * b + if (major) 0.10f else 0f).coerceIn(0f, 1f)
+            val tickWidth = if (major) 1.8.dp.toPx() else 1.2.dp.toPx()
+            drawLine(
+                color = Color.Black.copy(alpha = 0.22f * tickAlpha),
+                start = Offset(tx, tickBase),
+                end = Offset(tx, tickBase - tickHeight),
+                strokeWidth = tickWidth + 1.5.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color.White.copy(alpha = tickAlpha),
+                start = Offset(tx, tickBase),
+                end = Offset(tx, tickBase - tickHeight),
+                strokeWidth = tickWidth,
+                cap = StrokeCap.Round
+            )
+        }
+
+        // Lens stops (the 25 / 35 / 50 ... positions) get a longer accent tick.
+        stops.filter { it in minZoom..maxZoom }.forEach { stop ->
+            val sx = pad + fractionOf(stop) * usable
+            val b = bump(sx)
+            val sBase = baseY - amp * b
+            val sHeight = 15.dp.toPx() + 10.dp.toPx() * b
+            drawLine(
+                color = Color.White.copy(alpha = 0.92f),
+                start = Offset(sx, sBase),
+                end = Offset(sx, sBase - sHeight),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+
+        // Crest marker and the readout bubble riding on top of it.
+        val crestBase = baseY - amp
+        val crestTop = crestBase - 26.dp.toPx()
+        drawLine(
+            color = Color.White,
+            start = Offset(cursorX, crestBase),
+            end = Offset(cursorX, crestTop),
+            strokeWidth = 2.5.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        val layout = textMeasurer.measure(label, readoutStyle)
+        val bubbleW = layout.size.width + 22.dp.toPx()
+        val bubbleH = 24.dp.toPx()
+        val bubbleLeft = (cursorX - bubbleW / 2f).coerceIn(2.dp.toPx(), (w - bubbleW - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
+        val bubbleTop = crestTop - 5.dp.toPx() - bubbleH
+        drawRoundRect(
+            color = Color.Black.copy(alpha = 0.38f),
+            topLeft = Offset(bubbleLeft, bubbleTop),
+            size = Size(bubbleW, bubbleH),
+            cornerRadius = CornerRadius(bubbleH / 2f)
+        )
+        drawLiquidGlassLens(left = bubbleLeft, top = bubbleTop, width = bubbleW, height = bubbleH)
+        drawText(
+            textLayoutResult = layout,
+            topLeft = Offset(
+                bubbleLeft + (bubbleW - layout.size.width) / 2f,
+                bubbleTop + (bubbleH - layout.size.height) / 2f
+            )
+        )
     }
 }
 
