@@ -22,12 +22,12 @@ import androidx.compose.ui.unit.dp
 
 private val CapsuleFill = Brush.verticalGradient(
     colors = listOf(
-        Color.White.copy(alpha = 0.20f),
-        Color.White.copy(alpha = 0.07f),
-        Color.White.copy(alpha = 0.11f)
+        Color.White.copy(alpha = 0.34f),
+        Color.White.copy(alpha = 0.16f),
+        Color.White.copy(alpha = 0.22f)
     )
 )
-private val CapsuleBorderColor = Color.White.copy(alpha = 0.26f)
+private val CapsuleBorderColor = Color.White.copy(alpha = 0.45f)
 
 /**
  * Frosted glass treatment shared by the camera controls. Keeps the monochrome palette:

@@ -89,6 +89,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -929,12 +930,15 @@ private fun M3CaptureModeSwitcher(
         val capsuleTargetX = if (measured && selectedIndex >= 0) {
             rowLeft + itemCenters[selectedIndex] - itemWidths[selectedIndex] / 2f
         } else null
+        val density = LocalDensity.current
         val capsuleOffset by animateDpAsState(
-            targetValue = (capsuleTargetX ?: 0f).dp,
+            targetValue = with(density) { (capsuleTargetX ?: 0f).toDp() },
             animationSpec = M3Motion.defaultSpatial(),
             label = "m3ModeGlassCapsuleX"
         )
-        val capsuleWidth = if (measured && selectedIndex >= 0) itemWidths[selectedIndex].dp else 0.dp
+        val capsuleWidth = if (measured && selectedIndex >= 0) {
+            with(density) { itemWidths[selectedIndex].toDp() }
+        } else 0.dp
 
         Box(
             modifier = Modifier
