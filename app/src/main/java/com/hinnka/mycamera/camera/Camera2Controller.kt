@@ -10531,10 +10531,12 @@ class Camera2Controller(private val context: Context) {
         }
         val expectedSurfaceIsCurrent = previewSurfaceTexture === expectedSurfaceTexture
         val expectedSurfaceIsPending = pendingCameraOpenRequest?.surfaceTexture === expectedSurfaceTexture
+        val hasActiveSurfaceTarget = previewSurfaceTexture != null || pendingCameraOpenRequest != null
         if (
             expectedSurfaceTexture != null &&
             !expectedSurfaceIsCurrent &&
-            !expectedSurfaceIsPending
+            !expectedSurfaceIsPending &&
+            hasActiveSurfaceTarget
         ) {
             PLog.d(
                 TAG,
