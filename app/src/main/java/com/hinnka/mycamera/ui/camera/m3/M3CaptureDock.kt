@@ -922,6 +922,7 @@ private fun M3CaptureModeSwitcher(
     }
     val selectedIndex = modes.indexOf(shootingMode)
     val currentOnModeSelected by rememberUpdatedState(onModeSelected)
+    val scope = rememberCoroutineScope()
 
     // Left/right edge of every label, measured inside the scrolling row.
     val itemLefts = remember { mutableStateListOf(*Array(modes.size) { Float.NaN }) }
@@ -977,7 +978,7 @@ private fun M3CaptureModeSwitcher(
         if (best >= 0) {
             currentOnModeSelected(modes[best])
         } else {
-            scrollState.animateScrollTo(scrollState.value)
+            scope.launch { scrollState.animateScrollTo(scrollState.value) }
         }
     }
 
@@ -1005,7 +1006,7 @@ private fun M3CaptureModeSwitcher(
                             onDragCancel = { settleModeDrag() }
                         ) { change, dragAmount ->
                             change.consume()
-                            scrollState.dispatchRawDelta(dragAmount.x)
+                            scrollState.dispatchRawDelta(dragAmount)
                         }
                     }
                     .horizontalScroll(scrollState)
