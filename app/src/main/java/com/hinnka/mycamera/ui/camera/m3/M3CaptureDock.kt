@@ -959,6 +959,28 @@ private fun M3CaptureModeSwitcher(
         else -> true
     }
 
+    // Released mid-drag: pick the selectable mode closest to the viewport centre; the
+    // existing auto-centre effect then glides it to the middle.
+    fun settleModeDrag() {
+        if (viewportPx <= 0 || itemLefts.any { it.isNaN() }) return
+        val viewportCenter = scrollState.value + viewportPx / 2f
+        var best = -1
+        var bestDistance = Float.MAX_VALUE
+        for (index in modes.indices) {
+            if (!isSelectable(modes[index])) continue
+            val distance = abs((itemLefts[index] + itemRights[index]) / 2f - viewportCenter)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                best = index
+            }
+        }
+        if (best >= 0) {
+            currentOnModeSelected(modes[best])
+        } else {
+            scrollState.animateScrollTo(scrollState.value)
+        }
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -974,6 +996,18 @@ private fun M3CaptureModeSwitcher(
             Box(
                 modifier = Modifier
                     .onSizeChanged { viewportPx = it.width }
+                    // Custom drag (outer, consumes first) so a release settles on the nearest
+                    // mode and auto-centres it — same interaction as the zoom pill.
+                    .pointerInput(enabled) {
+                        if (!enabled) return@pointerInput
+                        detectHorizontalDragGestures(
+                            onDragEnd = { settleModeDrag() },
+                            onDragCancel = { settleModeDrag() }
+                        ) { change, dragAmount ->
+                            change.consume()
+                            scrollState.dispatchRawDelta(dragAmount.x)
+                        }
+                    }
                     .horizontalScroll(scrollState)
                     .padding(M3ModeSwitcherInset)
                     .drawBehind { drawLiquidIndicator(indicator) }
