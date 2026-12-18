@@ -20,18 +20,40 @@ class OfflineEisMotionAnalyzer(
     private val analysisWidth: Int = 160,
     private val smoothingRadius: Int = 8,
 ) {
-    data class MotionSample(val timeUs: Long, val correctionX: Float, val correctionY: Float)
-    data class MotionPath(val samples: List<MotionSample>, val sourceWidth: Int, val sourceHeight: Int) {
+    data class MotionSample(
+        val timeUs: Long,
+        val correctionX: Float,
+        val correctionY: Float,
+        /** Optional per-frame MGC row homographies (12 rows * 9 floats). When present, mesh warp is used. */
+        val rowHomographies: FloatArray? = null,
+    )
+    data class MotionPath(
+        val samples: List<MotionSample>,
+        val sourceWidth: Int,
+        val sourceHeight: Int,
+        val usesMeshWarp: Boolean = false,
+    ) {
         fun correctionAt(timeUs: Long): Pair<Float, Float> {
-            if (samples.isEmpty()) return 0f to 0f
-            if (timeUs <= samples.first().timeUs) return samples.first().correctionX to samples.first().correctionY
-            if (timeUs >= samples.last().timeUs) return samples.last().correctionX to samples.last().correctionY
+            val s = sampleAt(timeUs) ?: return 0f to 0f
+            if (timeUs <= samples.first().timeUs || timeUs >= samples.last().timeUs) return s.correctionX to s.correctionY
+            // linear interp for translation path
             val right = samples.binarySearch { it.timeUs.compareTo(timeUs) }.let { if (it >= 0) it else -it - 1 }
             val a = samples[right - 1]
             val b = samples[right]
             val t = ((timeUs - a.timeUs).toFloat() / (b.timeUs - a.timeUs).coerceAtLeast(1L)).coerceIn(0f, 1f)
             return (a.correctionX + (b.correctionX - a.correctionX) * t) to
                 (a.correctionY + (b.correctionY - a.correctionY) * t)
+        }
+
+        fun sampleAt(timeUs: Long): MotionSample? {
+            if (samples.isEmpty()) return null
+            if (timeUs <= samples.first().timeUs) return samples.first()
+            if (timeUs >= samples.last().timeUs) return samples.last()
+            val idx = samples.binarySearch { it.timeUs.compareTo(timeUs) }.let { if (it >= 0) it else -it - 1 }
+            // pick nearest for mesh warp (no interp of matrices)
+            val a = samples[idx - 1]
+            val b = samples[idx]
+            return if ((timeUs - a.timeUs) <= (b.timeUs - timeUs)) a else b
         }
     }
 

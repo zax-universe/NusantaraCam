@@ -58,8 +58,22 @@ suspend fun exportVideoWithOfflineEis(
     onProgress: ((Int) -> Unit)? = null,
     sourceLogProfileOverride: VideoLogProfile? = null,
 ): Uri? {
-    val motionPath = OfflineEisMotionAnalyzer().analyze(context, inputUri, strength)
-        ?: return null
+    val gyroResult = OfflineGyroEisMotionAnalyzer().analyze(
+        context = context,
+        uri = inputUri,
+        strength = strength,
+        onProgress = { processed, total ->
+            val pct = if (total > 0) (processed * 100 / total).coerceIn(0, 99) else 0
+            onProgress?.invoke(pct)
+        },
+    )
+    val motionPath = if (gyroResult != null) {
+        PLog.i(TAG, "Offline EIS source: gyro (samples=${gyroResult.gyroSamples}, frames=${gyroResult.framesProcessed})")
+        gyroResult.path
+    } else {
+        PLog.i(TAG, "Offline EIS source: optical (gyro sidecar missing/failed), falling back to block matching")
+        OfflineEisMotionAnalyzer().analyze(context, inputUri, strength)
+    } ?: return null
     return exportVideoWithEffects(
         context = context,
         inputUri = inputUri,
