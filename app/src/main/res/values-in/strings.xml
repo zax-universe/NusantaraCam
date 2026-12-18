@@ -678,6 +678,7 @@
     <string name="export_video">Ekspor Video</string>
     <string name="export_video_resolution_dimensions">%1$d × %2$d</string>
     <string name="export_video_confirm">Terapkan efek ke video dan simpan ke galeri? Ini mungkin memakan waktu tergantung pada ukuran video.</string>
+    <string name="export_video_stabilize">Stabilisasi video (eksperimen)</string>
     <string name="export_video_success">Video berhasil diekspor</string>
     <string name="export_video_failed">Gagal mengekspor video</string>
     <string name="export_video_requires_android12">Ekspor video memerlukan Android 12 atau lebih baru</string>

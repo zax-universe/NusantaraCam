@@ -45,6 +45,34 @@ import kotlin.coroutines.resume
 
 private const val TAG = "VideoExporter"
 
+/** Analyze an existing Gallery clip, then export a stabilized copy. Recording is untouched. */
+@UnstableApi
+suspend fun exportVideoWithOfflineEis(
+    context: Context,
+    inputUri: Uri,
+    lutConfig: LutConfig?,
+    recipeParams: ColorRecipeParams?,
+    exportOption: VideoExportOption,
+    strength: Float = 0.85f,
+    outputDisplayName: String? = null,
+    onProgress: ((Int) -> Unit)? = null,
+    sourceLogProfileOverride: VideoLogProfile? = null,
+): Uri? {
+    val motionPath = OfflineEisMotionAnalyzer().analyze(context, inputUri, strength)
+        ?: return null
+    return exportVideoWithEffects(
+        context = context,
+        inputUri = inputUri,
+        lutConfig = lutConfig,
+        recipeParams = recipeParams,
+        exportOption = exportOption,
+        outputDisplayName = outputDisplayName,
+        onProgress = onProgress,
+        sourceLogProfileOverride = sourceLogProfileOverride,
+        offlineEisMotionPath = motionPath,
+    )
+}
+
 private data class VideoSourceFormat(
     val mimeType: String?,
     val width: Int,
@@ -172,6 +200,7 @@ suspend fun exportVideoWithEffects(
     outputDisplayName: String? = null,
     onProgress: ((Int) -> Unit)? = null,
     sourceLogProfileOverride: VideoLogProfile? = null,
+    offlineEisMotionPath: OfflineEisMotionAnalyzer.MotionPath? = null,
 ): Uri? = withContext(Dispatchers.Main) {
     if (!canUseVideoTransformer("exportVideoWithEffects")) {
         return@withContext null
@@ -190,21 +219,27 @@ suspend fun exportVideoWithEffects(
         val effect = VideoLutEffect(lutConfig, recipeParams, sourceLogProfile)
         val convertsLogToDisplay = sourceLogProfile.isEnabled && lutConfig != null &&
             (recipeParams?.lutIntensity ?: 1f) > 0f
+        val offlineEisEffect = offlineEisMotionPath?.let(::OfflineEisGlEffect)
         val videoEffects = if (exportOption.resolution == VideoExportResolution.ORIGINAL) {
-            listOf(effect)
+            listOfNotNull(offlineEisEffect, effect)
         } else {
-            listOf(
-                LanczosResample.scaleToFitWithFlexibleOrientation(
-                    exportOption.resolution.longEdge,
-                    exportOption.resolution.shortEdge,
-                ),
-                Presentation.createForWidthAndHeight(
-                    exportOption.outputWidth,
-                    exportOption.outputHeight,
-                    Presentation.LAYOUT_SCALE_TO_FIT,
-                ),
-                effect,
-            )
+            buildList {
+                add(
+                    LanczosResample.scaleToFitWithFlexibleOrientation(
+                        exportOption.resolution.longEdge,
+                        exportOption.resolution.shortEdge,
+                    )
+                )
+                add(
+                    Presentation.createForWidthAndHeight(
+                        exportOption.outputWidth,
+                        exportOption.outputHeight,
+                        Presentation.LAYOUT_SCALE_TO_FIT,
+                    )
+                )
+                offlineEisEffect?.let(::add)
+                add(effect)
+            }
         }
 
         // 构建 EditedMediaItem，注入 GL 效果

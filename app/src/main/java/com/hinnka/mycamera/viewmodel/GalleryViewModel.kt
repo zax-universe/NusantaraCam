@@ -50,6 +50,7 @@ import com.hinnka.mycamera.lut.LutInfo
 import com.hinnka.mycamera.lut.PhotoTransformation
 import com.hinnka.mycamera.lut.VideoExportOption
 import com.hinnka.mycamera.lut.exportVideoWithEffects
+import com.hinnka.mycamera.lut.exportVideoWithOfflineEis
 import com.hinnka.mycamera.video.VideoColorMetadata
 import com.hinnka.mycamera.video.VideoLogProfile
 import com.hinnka.mycamera.lut.getVideoExportOptions as resolveVideoExportOptions
@@ -4818,6 +4819,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun exportVideo(
         photo: MediaData,
         exportOption: VideoExportOption,
+        stabilize: Boolean = false,
         onComplete: (success: Boolean, exportedUri: android.net.Uri?) -> Unit = { _, _ -> }
     ) {
         if (!photo.isVideo) {
@@ -4866,18 +4868,32 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }?.let { if (it.isNotEmpty()) ".$it" else "" } ?: ""
                 val outputName = "${baseName}${lutSuffix}_edit"
 
-                val resultUri = exportVideoWithEffects(
-                    context = context,
-                    inputUri = inputUri,
-                    lutConfig = lutConfig,
-                    recipeParams = recipeParams,
-                    exportOption = exportOption,
-                    outputDisplayName = outputName,
-                    sourceLogProfileOverride = VideoColorMetadata.manualProfile(metadata?.customProperties),
-                    onProgress = { progress ->
-                        videoExportProgress = progress
+                val exporter: suspend () -> android.net.Uri? = {
+                    if (stabilize) {
+                        exportVideoWithOfflineEis(
+                            context = context,
+                            inputUri = inputUri,
+                            lutConfig = lutConfig,
+                            recipeParams = recipeParams,
+                            exportOption = exportOption,
+                            outputDisplayName = "${baseName}${lutSuffix}_stab",
+                            sourceLogProfileOverride = VideoColorMetadata.manualProfile(metadata?.customProperties),
+                            onProgress = { progress -> videoExportProgress = progress },
+                        )
+                    } else {
+                        exportVideoWithEffects(
+                            context = context,
+                            inputUri = inputUri,
+                            lutConfig = lutConfig,
+                            recipeParams = recipeParams,
+                            exportOption = exportOption,
+                            outputDisplayName = outputName,
+                            sourceLogProfileOverride = VideoColorMetadata.manualProfile(metadata?.customProperties),
+                            onProgress = { progress -> videoExportProgress = progress },
+                        )
                     }
-                )
+                }
+                val resultUri = exporter()
 
                 // 记录导出 URI 到元数据并更新 UI 状态
                 if (resultUri != null) {
