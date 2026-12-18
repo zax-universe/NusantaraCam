@@ -1631,7 +1631,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 return GalleryManager.loadBitmap(context, photo.thumbnailUri, maxEdge = 512, preserveHdr = false)
             }
             if (photo.thumbnailUri.scheme == "content") {
-                context.contentResolver.loadThumbnail(photo.thumbnailUri, android.util.Size(512, 512), null)
+                try {
+                    context.contentResolver.loadThumbnail(photo.thumbnailUri, android.util.Size(512, 512), null)
+                } catch (e: Exception) {
+                    // Some clips (e.g. freshly exported videos) have no decodable embedded
+                    // thumbnail yet — fall back to a video frame or a direct decode.
+                    loadThumbnailFallback(photo, context)
+                }
             } else {
                 val inputStream = context.contentResolver.openInputStream(photo.thumbnailUri)
                 val options = BitmapFactory.Options().apply {
@@ -1653,6 +1659,35 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
         } catch (e: Exception) {
             PLog.w(TAG, "Failed to load thumbnail for ${photo.id}", e)
+            null
+        }
+    }
+
+    /** Fallback when the MediaStore thumbnail cannot be decoded: frame-grab videos, decode images directly. */
+    private fun loadThumbnailFallback(photo: MediaData, context: Application): Bitmap? {
+        val targetUri = photo.uri
+        return try {
+            if (photo.isVideo) {
+                val retriever = android.media.MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, targetUri)
+                    val frame = retriever.getFrameAtTime(
+                        1_000_000L,
+                        android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    ) ?: return null
+                    val scaled = android.media.ThumbnailUtils.extractThumbnail(frame, 512, 512)
+                    if (scaled !== frame) frame.recycle()
+                    scaled
+                } finally {
+                    retriever.release()
+                }
+            } else {
+                context.contentResolver.openInputStream(targetUri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            }
+        } catch (e: Exception) {
+            PLog.w(TAG, "Thumbnail fallback failed for ${photo.id}", e)
             null
         }
     }
