@@ -59,10 +59,6 @@ class VideoRecorder(
     private val stabilizationCoordinator: RealtimeStabilizationCoordinator? = null,
     private val sharedEisRgbFrames: SharedEisRgbFrameChannel? = null,
 ) {
-    private val gyroSidecarRecorder = com.hinnka.mycamera.stabilization.GyroSidecarRecorder(context)
-    @Volatile
-    private var gyroSidecarStarted = false
-
 
     companion object {
         private const val TAG = "VideoRecorder"
@@ -254,7 +250,6 @@ class VideoRecorder(
         recordingPath: VideoRecordingPath = VideoRecordingPath.DCIM_PHOTON,
         recordingTreeUri: String? = null,
         isFrameOpticallyInverted: (Long) -> Boolean = { false },
-        gyroSidecarCalibration: com.hinnka.mycamera.stabilization.GyroSidecarRecorder.CalibrationInfo? = null,
         onError: ((String) -> Unit)? = null,
         onFinished: ((Uri?) -> Unit)? = null
     ): Boolean {
@@ -287,10 +282,6 @@ class VideoRecorder(
         this.finishCallback = onFinished
         resetMuxerState()
         isPaused = false
-        gyroSidecarStarted = gyroSidecarCalibration?.let { gyroSidecarRecorder.start(it) } == true
-        if (gyroSidecarCalibration != null && !gyroSidecarStarted) {
-            PLog.w(TAG, "OfflineGyroEis: gyro sidecar failed to start; recording continues without sidecar")
-        }
         statsWindowStartMs = 0L
         statsIncomingFrames = 0
         statsAcceptedFrames = 0
@@ -1189,9 +1180,6 @@ class VideoRecorder(
                     driftNs
                 }
             cameraTimestampCalibrated = true
-            if (gyroSidecarStarted) {
-                gyroSidecarRecorder.markCameraTimestampCalibration(cameraTimestampToBoottimeOffsetNs, true)
-            }
         }
         return cameraTimestampNs + cameraTimestampToBoottimeOffsetNs
     }
@@ -1715,17 +1703,6 @@ class VideoRecorder(
             VideoMediaStoreWriter.discardPendingVideo(context, output)
         }
         pendingVideoOutput = null
-        if (uri != null) {
-            val sidecar = gyroSidecarRecorder.stopAndFinalize(uri)
-            if (sidecar != null) {
-                PLog.i(TAG, "OfflineGyroEis: sidecar saved ${sidecar.name} for $uri")
-            } else if (gyroSidecarStarted) {
-                PLog.w(TAG, "OfflineGyroEis: no sidecar saved for $uri")
-            }
-        } else {
-            gyroSidecarRecorder.discard()
-        }
-        gyroSidecarStarted = false
         return uri
     }
 
@@ -1804,8 +1781,6 @@ class VideoRecorder(
             VideoMediaStoreWriter.discardPendingVideo(context, output)
         }
         pendingVideoOutput = null
-        gyroSidecarRecorder.discard()
-        gyroSidecarStarted = false
         isRecording = false
         stopRequested = false
     }

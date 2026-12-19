@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">ปรับภาพให้นิ่ง</string>
+    <string name="video_stabilization_strength">ความแรงการกันสั่น</string>
+    <string name="video_stabilization_off">ปิด</string>
+    <string name="video_stabilization_hint">เลื่อนแถบเพื่อทำให้วิดีโอที่สั่นนิ่งขึ้น วิดีโอจะถูกวิเคราะห์เพียงครั้งเดียว จากนั้นปรับความแรงได้ทันที</string>
+    <string name="video_stabilization_analyzing">กำลังวิเคราะห์การเคลื่อนไหว… %1$d%%</string>
+    <string name="video_stabilization_failed">ไม่สามารถวิเคราะห์วิดีโอนี้ได้</string>
+    <string name="video_stabilization_retry">ลองอีกครั้ง</string>
+    <string name="video_stabilization_crop">ครอบตัดภาพประมาณ %1$d%% เพื่อซ่อนขอบ</string>
+</resources>

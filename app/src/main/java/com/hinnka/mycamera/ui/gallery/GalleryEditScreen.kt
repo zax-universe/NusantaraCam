@@ -77,6 +77,7 @@ import coil.request.ImageRequest
 import com.hinnka.mycamera.ui.theme.PremiumGold
 import com.hinnka.mycamera.ui.theme.OnAccentColor
 import com.hinnka.mycamera.R
+import com.hinnka.mycamera.stabilization.post.VideoStabilizationController
 import me.saket.telephoto.zoomable.coil.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
@@ -150,6 +151,7 @@ private const val EDIT_TAB_ADJUSTMENTS = 2
 private const val EDIT_TAB_DETAIL = 3
 private const val EDIT_TAB_RAW = 4
 private const val EDIT_TAB_CROP = 5
+private const val EDIT_TAB_STABILIZE = 6
 private const val DEFAULT_COMPUTATIONAL_APERTURE = 1.4f
 private const val EDIT_PREVIEW_MIN_ZOOM = 0.25f
 private const val EDIT_PREVIEW_DOUBLE_TAP_ZOOM = 3f
@@ -1333,6 +1335,7 @@ fun GalleryEditScreen(
                             recipeParams = if (showOrigin) null else effectiveRecipe,
                             updateLook = showOrigin || !editLook.isLutConfigLoading,
                             sourceLogProfile = videoSourceProfile,
+                            stabilization = viewModel.videoStabilization,
                             modifier = previewMediaModifier
                         )
                     } else {
@@ -1935,6 +1938,15 @@ fun GalleryEditScreen(
                                             enabled = editLutId != null,
                                             modifier = Modifier.fillMaxWidth()
                                         )
+                                    }
+                                    EDIT_TAB_STABILIZE -> {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        if (currentPhoto.isVideo) {
+                                            VideoStabilizationPanel(
+                                                controller = viewModel.videoStabilization,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
                                     }
                                     EDIT_TAB_FRAME -> {
                                         Spacer(modifier = Modifier.height(16.dp))
@@ -3098,6 +3110,11 @@ private fun EditPanelHeader(
                 TabItem(stringResource(R.string.filter), selectedTab == EDIT_TAB_LUT) {
                     onTabSelected(EDIT_TAB_LUT)
                 }
+                if (isVideo) {
+                    TabItem(stringResource(R.string.video_stabilization), selectedTab == EDIT_TAB_STABILIZE) {
+                        onTabSelected(EDIT_TAB_STABILIZE)
+                    }
+                }
                 if (!isVideo) {
                     TabItem(stringResource(R.string.frame), selectedTab == EDIT_TAB_FRAME) {
                         onTabSelected(EDIT_TAB_FRAME)
@@ -3511,6 +3528,7 @@ private fun VideoEditPlayer(
     recipeParams: ColorRecipeParams?,
     updateLook: Boolean,
     sourceLogProfile: VideoLogProfile,
+    stabilization: VideoStabilizationController,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -3539,7 +3557,9 @@ private fun VideoEditPlayer(
         ExoPlayer.Builder(context, VideoEditRenderersFactory(context, sourceLogProfile.isEnabled)).build().apply {
             setMediaItem(MediaItem.fromUri(mediaUri))
             repeatMode = Player.REPEAT_MODE_ONE
-            setVideoEffects(listOf(effect))
+            // Stabilization (geometry) runs before the LUT (colour). Its matrix is the identity
+            // until the user raises the strength, so it is always safe to keep in the chain.
+            setVideoEffects(listOf(stabilization.effect, effect))
             prepare()
             playWhenReady = true
             
@@ -3562,6 +3582,14 @@ private fun VideoEditPlayer(
         // A paused player does not submit another frame to the GL effect pipeline. REDRAW asks the
         // Media3 video graph to process its retained frame again without seeking or changing the
         // playback state, so the controller stays hidden and the new LUT is visible immediately.
+        if (exoPlayer != null && !exoPlayer.playWhenReady) {
+            exoPlayer.setVideoEffects(VideoFrameProcessor.REDRAW)
+        }
+    }
+
+    // A paused player does not submit a new frame when the stabilization path changes.
+    val stabilizationRevision = stabilization.revision
+    LaunchedEffect(stabilizationRevision, exoPlayer) {
         if (exoPlayer != null && !exoPlayer.playWhenReady) {
             exoPlayer.setVideoEffects(VideoFrameProcessor.REDRAW)
         }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">Stabiliser</string>
+    <string name="video_stabilization_strength">Stabilisation</string>
+    <string name="video_stabilization_off">Désactivée</string>
+    <string name="video_stabilization_hint">Faites glisser le curseur pour stabiliser une vidéo tremblante. La vidéo est analysée une seule fois, puis l’intensité se règle instantanément.</string>
+    <string name="video_stabilization_analyzing">Analyse du mouvement… %1$d%%</string>
+    <string name="video_stabilization_failed">Impossible d’analyser cette vidéo.</string>
+    <string name="video_stabilization_retry">Réessayer</string>
+    <string name="video_stabilization_crop">Recadre environ %1$d%% de l’image pour masquer les bords.</string>
+</resources>

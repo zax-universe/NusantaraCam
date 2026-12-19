@@ -353,33 +353,6 @@ class RealtimeStabilizationCoordinator(context: Context) {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
 
-    data class CalibrationSnapshot(
-        val cameraId: String,
-        val activeArray: Rect,
-        val preCorrectionActiveArray: Rect,
-        val physicalWidthMm: Float,
-        val physicalHeightMm: Float,
-        val nominalLensIntrinsics: FloatArray?,
-        val lensFacing: Int,
-        val sensorOrientationDegrees: Int,
-        val timestampSource: Int,
-    )
-
-    fun calibrationSnapshot(cameraId: String): CalibrationSnapshot? = synchronized(lock) {
-        val c = calibration ?: return null
-        CalibrationSnapshot(
-            cameraId = cameraId,
-            activeArray = Rect(c.activeArray),
-            preCorrectionActiveArray = Rect(c.preCorrectionActiveArray),
-            physicalWidthMm = c.physicalSizeMm.width,
-            physicalHeightMm = c.physicalSizeMm.height,
-            nominalLensIntrinsics = c.nominalLensIntrinsics?.copyOf(),
-            lensFacing = c.lensFacing,
-            sensorOrientationDegrees = c.sensorOrientationDegrees,
-            timestampSource = c.timestampSource,
-        )
-    }
-
     fun configureCamera(
         cameraId: String,
         characteristics: CameraCharacteristics,

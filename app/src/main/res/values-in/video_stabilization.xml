@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">Stabilisasi</string>
+    <string name="video_stabilization_strength">Stabilisasi</string>
+    <string name="video_stabilization_off">Mati</string>
+    <string name="video_stabilization_hint">Geser slider untuk menstabilkan video yang bergoyang. Video dianalisis sekali, lalu kekuatan bisa diubah seketika.</string>
+    <string name="video_stabilization_analyzing">Menganalisis gerakan… %1$d%%</string>
+    <string name="video_stabilization_failed">Video ini tidak dapat dianalisis.</string>
+    <string name="video_stabilization_retry">Coba lagi</string>
+    <string name="video_stabilization_crop">Memangkas sekitar %1$d%% bingkai untuk menyembunyikan tepi.</string>
+</resources>

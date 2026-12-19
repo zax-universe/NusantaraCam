@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -28,6 +29,8 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.VideoEncoderSettings
 import com.hinnka.mycamera.model.ColorRecipeParams
+import com.hinnka.mycamera.stabilization.post.StabilizationPath
+import com.hinnka.mycamera.stabilization.post.VideoStabilizationEffect
 import com.hinnka.mycamera.utils.PLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,48 +47,6 @@ import java.util.Locale
 import kotlin.coroutines.resume
 
 private const val TAG = "VideoExporter"
-
-/** Analyze an existing Gallery clip, then export a stabilized copy. Recording is untouched. */
-@UnstableApi
-suspend fun exportVideoWithOfflineEis(
-    context: Context,
-    inputUri: Uri,
-    lutConfig: LutConfig?,
-    recipeParams: ColorRecipeParams?,
-    exportOption: VideoExportOption,
-    strength: Float = 0.85f,
-    outputDisplayName: String? = null,
-    onProgress: ((Int) -> Unit)? = null,
-    sourceLogProfileOverride: VideoLogProfile? = null,
-): Uri? {
-    val gyroResult = OfflineGyroEisMotionAnalyzer().analyze(
-        context = context,
-        uri = inputUri,
-        strength = strength,
-        onProgress = { processed, total ->
-            val pct = if (total > 0) (processed * 100 / total).coerceIn(0, 99) else 0
-            onProgress?.invoke(pct)
-        },
-    )
-    val motionPath = if (gyroResult != null) {
-        PLog.i(TAG, "Offline EIS source: gyro (samples=${gyroResult.gyroSamples}, frames=${gyroResult.framesProcessed})")
-        gyroResult.path
-    } else {
-        PLog.i(TAG, "Offline EIS source: optical (gyro sidecar missing/failed), falling back to block matching")
-        OfflineEisMotionAnalyzer().analyze(context, inputUri, strength)
-    } ?: return null
-    return exportVideoWithEffects(
-        context = context,
-        inputUri = inputUri,
-        lutConfig = lutConfig,
-        recipeParams = recipeParams,
-        exportOption = exportOption,
-        outputDisplayName = outputDisplayName,
-        onProgress = onProgress,
-        sourceLogProfileOverride = sourceLogProfileOverride,
-        offlineEisMotionPath = motionPath,
-    )
-}
 
 private data class VideoSourceFormat(
     val mimeType: String?,
@@ -214,7 +175,8 @@ suspend fun exportVideoWithEffects(
     outputDisplayName: String? = null,
     onProgress: ((Int) -> Unit)? = null,
     sourceLogProfileOverride: VideoLogProfile? = null,
-    offlineEisMotionPath: OfflineEisMotionAnalyzer.MotionPath? = null,
+    /** Post-recording stabilization (see VideoStabilizationExport.buildPath); null = off. */
+    stabilizationPath: StabilizationPath? = null,
 ): Uri? = withContext(Dispatchers.Main) {
     if (!canUseVideoTransformer("exportVideoWithEffects")) {
         return@withContext null
@@ -233,11 +195,13 @@ suspend fun exportVideoWithEffects(
         val effect = VideoLutEffect(lutConfig, recipeParams, sourceLogProfile)
         val convertsLogToDisplay = sourceLogProfile.isEnabled && lutConfig != null &&
             (recipeParams?.lutIntensity ?: 1f) > 0f
-        val offlineEisEffect = offlineEisMotionPath?.let(::OfflineEisGlEffect)
-        val videoEffects = if (exportOption.resolution == VideoExportResolution.ORIGINAL) {
-            listOfNotNull(offlineEisEffect, effect)
-        } else {
-            buildList {
+        // Geometry first, at source resolution: stabilization, then resample, then colour.
+        val stabilizationEffect = stabilizationPath?.let { path ->
+            VideoStabilizationEffect().apply { setPath(path) }
+        }
+        val videoEffects: List<Effect> = buildList {
+            stabilizationEffect?.let { add(it) }
+            if (exportOption.resolution != VideoExportResolution.ORIGINAL) {
                 add(
                     LanczosResample.scaleToFitWithFlexibleOrientation(
                         exportOption.resolution.longEdge,
@@ -251,9 +215,8 @@ suspend fun exportVideoWithEffects(
                         Presentation.LAYOUT_SCALE_TO_FIT,
                     )
                 )
-                offlineEisEffect?.let(::add)
-                add(effect)
             }
+            add(effect)
         }
 
         // 构建 EditedMediaItem，注入 GL 效果

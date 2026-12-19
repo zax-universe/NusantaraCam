@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">手ブレ補正</string>
+    <string name="video_stabilization_strength">手ブレ補正の強さ</string>
+    <string name="video_stabilization_off">オフ</string>
+    <string name="video_stabilization_hint">スライダーを動かして、揺れた映像を安定させます。解析は一度だけで、その後は強さをすぐに調整できます。</string>
+    <string name="video_stabilization_analyzing">動きを解析中… %1$d%%</string>
+    <string name="video_stabilization_failed">この動画を解析できませんでした。</string>
+    <string name="video_stabilization_retry">再試行</string>
+    <string name="video_stabilization_crop">端を隠すため、フレームの約 %1$d%% をトリミングします。</string>
+</resources>

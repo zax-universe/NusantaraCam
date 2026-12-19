@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">防抖</string>
+    <string name="video_stabilization_strength">防抖强度</string>
+    <string name="video_stabilization_off">关闭</string>
+    <string name="video_stabilization_hint">拖动滑块来稳定抖动的视频。视频只需分析一次，之后可即时调节强度。</string>
+    <string name="video_stabilization_analyzing">正在分析运动… %1$d%%</string>
+    <string name="video_stabilization_failed">无法分析此视频。</string>
+    <string name="video_stabilization_retry">重试</string>
+    <string name="video_stabilization_crop">为隐藏边缘，画面约裁切 %1$d%%。</string>
+</resources>

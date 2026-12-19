@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">Stabilize</string>
+    <string name="video_stabilization_strength">Stabilization</string>
+    <string name="video_stabilization_off">Off</string>
+    <string name="video_stabilization_hint">Drag the slider to steady shaky footage. The video is analyzed once, then the strength adjusts instantly.</string>
+    <string name="video_stabilization_analyzing">Analyzing motion… %1$d%%</string>
+    <string name="video_stabilization_failed">This video couldn’t be analyzed.</string>
+    <string name="video_stabilization_retry">Retry</string>
+    <string name="video_stabilization_crop">Crops about %1$d%% of the frame to hide the edges.</string>
+</resources>

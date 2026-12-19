@@ -50,7 +50,9 @@ import com.hinnka.mycamera.lut.LutInfo
 import com.hinnka.mycamera.lut.PhotoTransformation
 import com.hinnka.mycamera.lut.VideoExportOption
 import com.hinnka.mycamera.lut.exportVideoWithEffects
-import com.hinnka.mycamera.lut.exportVideoWithOfflineEis
+import com.hinnka.mycamera.stabilization.post.VideoStabilizationController
+import com.hinnka.mycamera.stabilization.post.VideoStabilizationExport
+import com.hinnka.mycamera.stabilization.post.VideoStabilizationMetadata
 import com.hinnka.mycamera.video.VideoColorMetadata
 import com.hinnka.mycamera.video.VideoLogProfile
 import com.hinnka.mycamera.lut.getVideoExportOptions as resolveVideoExportOptions
@@ -326,6 +328,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     var editVideoProfileDetected by mutableStateOf(false)
         private set
     private var editVideoProfileOverride: VideoLogProfile? = null
+
+    /** Post-recording video stabilizer of the gallery editor; attached per edited video. */
+    val videoStabilization = VideoStabilizationController(application, viewModelScope)
 
     val selectableEditLuts: List<LutInfo>
         get() = availableLuts.filter {
@@ -2414,6 +2419,10 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         // Resolve the source from the file before exposing the video effect to the player.
         val manualProfile = VideoColorMetadata.manualProfile(currentMediaMetadata?.customProperties)
         if (targetPhoto.isVideo) {
+            videoStabilization.attach(
+                targetPhoto.sourceUri ?: targetPhoto.uri,
+                VideoStabilizationMetadata.read(currentMediaMetadata?.customProperties),
+            )
             viewModelScope.launch {
                 val detectedProfile = withContext(Dispatchers.IO) {
                     VideoColorMetadata.readProfile(getApplication(), targetPhoto.sourceUri ?: targetPhoto.uri)
@@ -2424,6 +2433,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 editVideoSourceProfile = detectedProfile ?: manualProfile ?: VideoLogProfile.OFF
                 clearIncompatibleVideoLut()
             }
+        } else {
+            videoStabilization.detach()
         }
     }
 
@@ -2524,6 +2535,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             }
         }
         isEditing = false
+        videoStabilization.detach()
         editVideoSourceProfile = null
         editVideoProfileDetected = false
         editVideoProfileOverride = null
@@ -4632,6 +4644,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                                 if (photo.isVideo) {
                                     remove(VideoColorMetadata.OVERRIDE_KEY)
                                     editVideoProfileOverride?.let { put(VideoColorMetadata.OVERRIDE_KEY, it.name) }
+                                    VideoStabilizationMetadata.write(this, videoStabilization.strength)
                                 }
                             },
                         ),
@@ -4854,7 +4867,6 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun exportVideo(
         photo: MediaData,
         exportOption: VideoExportOption,
-        stabilize: Boolean = false,
         onComplete: (success: Boolean, exportedUri: android.net.Uri?) -> Unit = { _, _ -> }
     ) {
         if (!photo.isVideo) {
@@ -4894,6 +4906,13 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 // 视频输入 URI：优先使用 sourceUri（PhotonCamera 录制的视频），否则使用 uri
                 val inputUri = photo.sourceUri ?: photo.uri
 
+                // Post-recording stabilization: analysis takes the first half of the progress bar.
+                val stabilizationStrength = VideoStabilizationMetadata.read(metadata?.customProperties)
+                val progressBase = if (stabilizationStrength > 0f) 50 else 0
+                val stabilizationPath = VideoStabilizationExport.buildPath(
+                    context, inputUri, stabilizationStrength,
+                ) { analysis -> videoExportProgress = (analysis * progressBase).roundToInt() }
+
                 // 生成输出文件名（基于原始文件名加 _edit 后缀）
                 val baseName = photo.displayName
                     .substringBeforeLast(".")
@@ -4903,32 +4922,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 }?.let { if (it.isNotEmpty()) ".$it" else "" } ?: ""
                 val outputName = "${baseName}${lutSuffix}_edit"
 
-                val exporter: suspend () -> android.net.Uri? = {
-                    if (stabilize) {
-                        exportVideoWithOfflineEis(
-                            context = context,
-                            inputUri = inputUri,
-                            lutConfig = lutConfig,
-                            recipeParams = recipeParams,
-                            exportOption = exportOption,
-                            outputDisplayName = "${baseName}${lutSuffix}_stab",
-                            sourceLogProfileOverride = VideoColorMetadata.manualProfile(metadata?.customProperties),
-                            onProgress = { progress -> videoExportProgress = progress },
-                        )
-                    } else {
-                        exportVideoWithEffects(
-                            context = context,
-                            inputUri = inputUri,
-                            lutConfig = lutConfig,
-                            recipeParams = recipeParams,
-                            exportOption = exportOption,
-                            outputDisplayName = outputName,
-                            sourceLogProfileOverride = VideoColorMetadata.manualProfile(metadata?.customProperties),
-                            onProgress = { progress -> videoExportProgress = progress },
-                        )
+                val resultUri = exportVideoWithEffects(
+                    context = context,
+                    inputUri = inputUri,
+                    lutConfig = lutConfig,
+                    recipeParams = recipeParams,
+                    exportOption = exportOption,
+                    outputDisplayName = outputName,
+                    sourceLogProfileOverride = VideoColorMetadata.manualProfile(metadata?.customProperties),
+                    stabilizationPath = stabilizationPath,
+                    onProgress = { progress ->
+                        videoExportProgress = progressBase + progress * (100 - progressBase) / 100
                     }
-                }
-                val resultUri = exporter()
+                )
 
                 // 记录导出 URI 到元数据并更新 UI 状态
                 if (resultUri != null) {

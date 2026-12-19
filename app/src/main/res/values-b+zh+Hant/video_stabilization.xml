@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">防震</string>
+    <string name="video_stabilization_strength">防震強度</string>
+    <string name="video_stabilization_off">關閉</string>
+    <string name="video_stabilization_hint">拖曳滑桿來穩定晃動的影片。影片只需分析一次，之後可即時調整強度。</string>
+    <string name="video_stabilization_analyzing">正在分析動態… %1$d%%</string>
+    <string name="video_stabilization_failed">無法分析此影片。</string>
+    <string name="video_stabilization_retry">重試</string>
+    <string name="video_stabilization_crop">為隱藏邊緣，畫面約裁切 %1$d%%。</string>
+</resources>

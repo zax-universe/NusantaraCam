@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">Estabilizar</string>
+    <string name="video_stabilization_strength">Estabilização</string>
+    <string name="video_stabilization_off">Desativada</string>
+    <string name="video_stabilization_hint">Arraste o controle deslizante para estabilizar vídeos tremidos. O vídeo é analisado uma vez e depois a intensidade muda na hora.</string>
+    <string name="video_stabilization_analyzing">Analisando movimento… %1$d%%</string>
+    <string name="video_stabilization_failed">Não foi possível analisar este vídeo.</string>
+    <string name="video_stabilization_retry">Tentar novamente</string>
+    <string name="video_stabilization_crop">Corta cerca de %1$d%% do quadro para esconder as bordas.</string>
+</resources>

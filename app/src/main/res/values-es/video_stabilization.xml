@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">Estabilizar</string>
+    <string name="video_stabilization_strength">Estabilización</string>
+    <string name="video_stabilization_off">Desactivada</string>
+    <string name="video_stabilization_hint">Arrastra el control deslizante para estabilizar vídeos temblorosos. El vídeo se analiza una sola vez y después la intensidad se ajusta al instante.</string>
+    <string name="video_stabilization_analyzing">Analizando movimiento… %1$d%%</string>
+    <string name="video_stabilization_failed">No se pudo analizar este vídeo.</string>
+    <string name="video_stabilization_retry">Reintentar</string>
+    <string name="video_stabilization_crop">Recorta aproximadamente el %1$d%% del encuadre para ocultar los bordes.</string>
+</resources>

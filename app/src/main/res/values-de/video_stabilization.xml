@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">Stabilisieren</string>
+    <string name="video_stabilization_strength">Stabilisierung</string>
+    <string name="video_stabilization_off">Aus</string>
+    <string name="video_stabilization_hint">Mit dem Regler verwackelte Aufnahmen beruhigen. Das Video wird einmal analysiert, danach lässt sich die Stärke sofort anpassen.</string>
+    <string name="video_stabilization_analyzing">Bewegung wird analysiert… %1$d%%</string>
+    <string name="video_stabilization_failed">Dieses Video konnte nicht analysiert werden.</string>
+    <string name="video_stabilization_retry">Erneut versuchen</string>
+    <string name="video_stabilization_crop">Beschneidet etwa %1$d%% des Bildes, um die Ränder zu verbergen.</string>
+</resources>

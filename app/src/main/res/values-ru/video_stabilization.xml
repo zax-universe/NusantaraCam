@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_stabilization">Стабилизация</string>
+    <string name="video_stabilization_strength">Сила стабилизации</string>
+    <string name="video_stabilization_off">Выкл.</string>
+    <string name="video_stabilization_hint">Двигайте ползунок, чтобы сгладить дрожание. Видео анализируется один раз, затем силу можно менять мгновенно.</string>
+    <string name="video_stabilization_analyzing">Анализ движения… %1$d%%</string>
+    <string name="video_stabilization_failed">Не удалось проанализировать это видео.</string>
+    <string name="video_stabilization_retry">Повторить</string>
+    <string name="video_stabilization_crop">Для скрытия краёв кадр обрезается примерно на %1$d%%.</string>
+</resources>

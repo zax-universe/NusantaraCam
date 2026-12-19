@@ -8540,40 +8540,6 @@ class Camera2Controller(private val context: Context) {
                 "monitorLut=${creativeLutConfig?.title}, recordingLut=${recordingLut?.title}"
         )
         livePhotoRecorder.stopRecordingAndAwaitRelease()
-        val gyroSidecarCalibration = run {
-            val camId = currentStabilizationCameraId()
-            val snap = realtimeStabilizationCoordinator.calibrationSnapshot(camId)
-            val chars = getActiveOpenCameraCharacteristics()
-            val tsSource = chars?.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE)
-                ?: CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_UNKNOWN
-            if (snap != null) {
-                com.hinnka.mycamera.stabilization.GyroSidecarRecorder.CalibrationInfo(
-                    cameraId = snap.cameraId,
-                    timestampSource = snap.timestampSource,
-                    activeArrayLeft = snap.activeArray.left,
-                    activeArrayTop = snap.activeArray.top,
-                    activeArrayRight = snap.activeArray.right,
-                    activeArrayBottom = snap.activeArray.bottom,
-                    preCorrectionActiveArrayLeft = snap.preCorrectionActiveArray.left,
-                    preCorrectionActiveArrayTop = snap.preCorrectionActiveArray.top,
-                    preCorrectionActiveArrayRight = snap.preCorrectionActiveArray.right,
-                    preCorrectionActiveArrayBottom = snap.preCorrectionActiveArray.bottom,
-                    physicalWidthMm = snap.physicalWidthMm,
-                    physicalHeightMm = snap.physicalHeightMm,
-                    intrinsicFx = snap.nominalLensIntrinsics?.getOrNull(0),
-                    intrinsicFy = snap.nominalLensIntrinsics?.getOrNull(1),
-                    intrinsicCx = snap.nominalLensIntrinsics?.getOrNull(2),
-                    intrinsicCy = snap.nominalLensIntrinsics?.getOrNull(3),
-                    intrinsicSkew = snap.nominalLensIntrinsics?.getOrNull(4),
-                    lensFacing = snap.lensFacing,
-                    sensorOrientationDegrees = snap.sensorOrientationDegrees,
-                    frameWidth = cameraInputSize.width,
-                    frameHeight = cameraInputSize.height,
-                    recordingFps = _state.value.videoConfig.fps.fps,
-                    cameraTimestampSourceRealtime = tsSource == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME,
-                )
-            } else null
-        }
         val started = videoRecorder.startRecording(
             size = outputSize,
             cameraInputSize = cameraInputSize,
@@ -8601,7 +8567,6 @@ class Camera2Controller(private val context: Context) {
                 _state.value.videoConfig.enhancedStabilizationLookahead,
             recordingPath = _state.value.videoConfig.recordingPath,
             recordingTreeUri = _state.value.videoConfig.recordingTreeUri,
-            gyroSidecarCalibration = gyroSidecarCalibration,
             onError = { message ->
                 PLog.e(TAG, "Video recording error: $message")
                 onCameraError?.invoke(-1, message, false)

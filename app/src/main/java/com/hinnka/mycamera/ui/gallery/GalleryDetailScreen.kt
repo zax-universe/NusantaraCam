@@ -206,7 +206,6 @@ fun GalleryDetailScreen(
     var isPastingSettings by remember { mutableStateOf(false) }
     val isVideoExporting = viewModel.isVideoExporting
     val videoExportProgress = viewModel.videoExportProgress
-    var stabilizeVideo by remember { mutableStateOf(false) }
     var showVideoExportConfirmDialog by remember { mutableStateOf(false) }
     var videoExportOptions by remember { mutableStateOf<List<VideoExportOption>>(emptyList()) }
     var selectedVideoExportOption by remember { mutableStateOf<VideoExportOption?>(null) }
@@ -1077,24 +1076,6 @@ fun GalleryDetailScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = !isVideoExporting) { stabilizeVideo = !stabilizeVideo }
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = stabilizeVideo,
-                            onCheckedChange = { stabilizeVideo = it },
-                            enabled = !isVideoExporting,
-                        )
-                        Text(
-                            text = stringResource(R.string.export_video_stabilize),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
                 }
             },
             confirmButton = {
@@ -1105,7 +1086,7 @@ fun GalleryDetailScreen(
                         showVideoExportConfirmDialog = false
                         selectedVideoExportOption = null
                         currentPhoto?.let { photo ->
-                            viewModel.exportVideo(photo, exportOption, stabilizeVideo) { success, _ ->
+                            viewModel.exportVideo(photo, exportOption) { success, _ ->
                                 val msgRes = if (success) R.string.export_video_success else R.string.export_video_failed
                                 Toast.makeText(context, msgRes, Toast.LENGTH_SHORT).show()
                             }

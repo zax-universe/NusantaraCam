@@ -6241,13 +6241,6 @@ object GalleryManager {
      * 仅删除应用内部的照片，不删除系统相册中的导出照片
      */
     suspend fun deletePhotoOnly(context: Context, photoId: String): Boolean {
-        // Best-effort cleanup for offline gyro EIS sidecar.
-        runCatching {
-            val id = photoId.toLongOrNull()
-            if (id != null) {
-                com.hinnka.mycamera.stabilization.GyroSidecarRecorder.deleteSidecarForMediaId(context, id)
-            }
-        }
         return deletePhoto(context, photoId)
     }
 
