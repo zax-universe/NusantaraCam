@@ -115,6 +115,7 @@ class VideoStabilizationController(
                 phase = Phase.ANALYZING
                 analysisProgress = 0f
                 val cached = withContext(Dispatchers.IO) { StabilizationTrackStore.load(appContext, uri) }
+                PLog.i(TAG, "Stabilization analysis started for $uri (trackCache=${cached != null})")
                 val result = cached ?: analyzer.analyze(uri) { analysisProgress = it }.also { fresh ->
                     withContext(Dispatchers.IO) { StabilizationTrackStore.save(appContext, uri, fresh) }
                 }
@@ -141,6 +142,8 @@ class VideoStabilizationController(
                 if (currentUri == null) return@withContext
                 effect.setPath(path)
                 cropPercent = ((path.zoom - 1f) * 100f).roundToInt().coerceAtLeast(0)
+                PLog.i(TAG, "Stabilization preview: strength=${"%.2f".format(java.util.Locale.US, s)}, " +
+                    "zoom=${"%.3f".format(java.util.Locale.US, path.zoom)}, crop=${cropPercent}%")
                 revision++
             }
         }
@@ -153,6 +156,7 @@ class VideoStabilizationController(
 
 /** Builds the final path for an export, reusing the cached analysis when the editor made one. */
 object VideoStabilizationExport {
+    private const val TAG = "VideoStabilization"
     /**
      * Returns null when [strength] is 0. Analysis errors propagate to the caller, so a failed
      * stabilization fails the export instead of silently producing an un-stabilized file.
@@ -164,13 +168,18 @@ object VideoStabilizationExport {
         onAnalysisProgress: (Float) -> Unit = {},
     ): StabilizationPath? {
         if (strength <= 0f) return null
+        PLog.i(TAG, "Stabilization export: building path (strength=${"%.2f".format(java.util.Locale.US, strength)})")
         val app = context.applicationContext
         val track = withContext(Dispatchers.IO) { StabilizationTrackStore.load(app, uri) }
+        PLog.i(TAG, "Stabilization export: track loaded from cache=${track != null}, frames=${track?.frameCount ?: 0}")
+        val solvedTrack = track
             ?: VideoMotionAnalyzer(app).analyze(uri, onAnalysisProgress).also { fresh ->
                 withContext(Dispatchers.IO) { StabilizationTrackStore.save(app, uri, fresh) }
             }
         return withContext(Dispatchers.Default) {
-            StabilizationSolver.solve(track, StabilizationSettings(strength = strength))
+            StabilizationSolver.solve(solvedTrack, StabilizationSettings(strength = strength)).also {
+                PLog.i(TAG, "Stabilization export: path solved, zoom=${"%.3f".format(java.util.Locale.US, it.zoom)}")
+            }
         }
     }
 }

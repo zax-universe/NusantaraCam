@@ -197,6 +197,7 @@ suspend fun exportVideoWithEffects(
             (recipeParams?.lutIntensity ?: 1f) > 0f
         // Geometry first, at source resolution: stabilization, then resample, then colour.
         val stabilizationEffect = stabilizationPath?.let { path ->
+            PLog.i(TAG, "Export stabilization effect attached (zoom=${"%.3f".format(java.util.Locale.US, path.zoom)})")
             VideoStabilizationEffect().apply { setPath(path) }
         }
         val videoEffects: List<Effect> = buildList {

@@ -157,9 +157,14 @@ internal class VideoMotionAnalyzer(private val context: Context) {
 
             if (ts.size < 2) throw AnalysisException("Only ${ts.size} frame(s) decoded from $uri")
             onProgress(1f)
+            val tsArray = ts.toArray()
+            val qArray = quality.toArray()
+            val avgQuality = if (qArray.isNotEmpty()) qArray.sum() / qArray.size else 0f
+            PLog.i(TAG, "Stabilization analysis done: frames=${tsArray.size}, size=${analysisW}x${analysisH}, " +
+                "durationUs=${tsArray.last()}, avgQuality=${"%.2f".format(java.util.Locale.US, avgQuality)}")
             return RawMotionTrack(
-                ts.toArray(), tx.toArray(), ty.toArray(), rot.toArray(), logS.toArray(),
-                quality.toArray(), analysisW, analysisH, ((rotation % 360) + 360) % 360,
+                tsArray, tx.toArray(), ty.toArray(), rot.toArray(), logS.toArray(),
+                qArray, analysisW, analysisH, ((rotation % 360) + 360) % 360,
             )
         } catch (e: AnalysisException) {
             throw e
