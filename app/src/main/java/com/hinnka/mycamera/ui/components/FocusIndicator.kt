@@ -8,13 +8,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +42,13 @@ import com.hinnka.mycamera.camera.FocusPointSource
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import java.util.Locale
+
+private fun formatEvLabel(steps: Int, step: Float): String {
+    if (step <= 0f) return steps.toString()
+    val ev = steps * step
+    return if (ev == 0f) "0" else String.format(Locale.US, "%+.1f", ev)
+}
 
 /**
  * 对焦指示器
@@ -52,6 +63,11 @@ fun FocusIndicator(
     onMeteringPointMerge: () -> Unit = {},
     source: FocusPointSource = FocusPointSource.MANUAL,
     isFocusLocked: Boolean = false,
+    isAeLocked: Boolean = false,
+    exposureCompensation: Int = 0,
+    exposureCompensationRange: IntRange = 0..0,
+    exposureStep: Float = 0f,
+    onExposureCompensationChange: (Int) -> Unit = {},
     isFocusing: Boolean,
     focusSuccess: Boolean?,
     modifier: Modifier = Modifier
@@ -312,6 +328,82 @@ fun FocusIndicator(
                         tint = badgeColor,
                         modifier = Modifier.size(14.dp)
                     )
+                }
+
+                if (isAeLocked && exposureCompensationRange.first < exposureCompensationRange.last) {
+                    val sliderWidth = 34.dp
+                    val sliderHeight = 120.dp
+                    val sliderWidthPx = with(density) { sliderWidth.toPx() }
+                    val sliderHeightPx = with(density) { sliderHeight.toPx() }
+                    val sliderLeft = (offsetX + badgeSizePx + with(density) { 10.dp.toPx() })
+                        .coerceIn(0f, (maxWidthPx - sliderWidthPx).coerceAtLeast(0f))
+                    val sliderTop = (displayPosition.second * maxHeightPx - sliderHeightPx / 2f)
+                        .coerceIn(0f, (maxHeightPx - sliderHeightPx).coerceAtLeast(0f))
+                    val rangeSpan = (exposureCompensationRange.last - exposureCompensationRange.first).coerceAtLeast(1)
+                    val clampedEv = exposureCompensation.coerceIn(exposureCompensationRange.first, exposureCompensationRange.last)
+                    val fraction = (clampedEv - exposureCompensationRange.first).toFloat() / rangeSpan.toFloat()
+                    val evLabel = formatEvLabel(clampedEv, exposureStep)
+
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(sliderLeft.roundToInt(), sliderTop.roundToInt()) }
+                            .size(sliderWidth, sliderHeight)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                            .pointerInput(exposureCompensationRange, exposureStep) {
+                                detectTapGestures(onDoubleTap = { onExposureCompensationChange(0) })
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 15.dp, vertical = 14.dp)
+                                .pointerInput(exposureCompensationRange, exposureStep, exposureCompensation) {
+                                    detectVerticalDragGestures { change, _ ->
+                                        change.consume()
+                                        val y = change.position.y.coerceIn(0f, size.height.toFloat())
+                                        val newFraction = 1f - (y / size.height.toFloat())
+                                        val raw = exposureCompensationRange.first + newFraction * rangeSpan
+                                        val snapped = raw.roundToInt()
+                                            .coerceIn(exposureCompensationRange.first, exposureCompensationRange.last)
+                                        if (snapped != exposureCompensation) {
+                                            onExposureCompensationChange(snapped)
+                                        }
+                                    }
+                                }
+                        ) {
+                            val trackX = size.width / 2f
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.35f),
+                                start = Offset(trackX, 0f),
+                                end = Offset(trackX, size.height),
+                                strokeWidth = 2.dp.toPx()
+                            )
+                            val centerY = size.height / 2f
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.6f),
+                                start = Offset(trackX - 5.dp.toPx(), centerY),
+                                end = Offset(trackX + 5.dp.toPx(), centerY),
+                                strokeWidth = 1.5.dp.toPx()
+                            )
+                            val thumbY = size.height * (1f - fraction)
+                            drawCircle(
+                                color = Color.White,
+                                radius = 5.dp.toPx(),
+                                center = Offset(trackX, thumbY)
+                            )
+                        }
+                        Text(
+                            text = evLabel,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 4.dp)
+                        )
+                    }
                 }
             }
         }

@@ -2013,7 +2013,12 @@ class Camera2Controller(private val context: Context) {
                 currentState = checkNotNull(stillFlashCaptureState),
             )
             set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW)
-            set(CaptureRequest.CONTROL_AE_LOCK, false)
+            if (_state.value.isAeLocked) {
+                val aeLockAvailable = getActiveOpenCameraCharacteristics()?.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+                set(CaptureRequest.CONTROL_AE_LOCK, aeLockAvailable)
+            } else {
+                set(CaptureRequest.CONTROL_AE_LOCK, false)
+            }
             set(CaptureRequest.CONTROL_AF_MODE, pending.afMode)
             set(
                 CaptureRequest.CONTROL_AF_TRIGGER,
@@ -2214,7 +2219,12 @@ class Camera2Controller(private val context: Context) {
                         resolveSupportedAeMode(CaptureRequest.CONTROL_AE_MODE_ON)
                     )
                 }
-                set(CaptureRequest.CONTROL_AE_LOCK, false)
+                if (_state.value.isAeLocked) {
+                    val aeLockAvailable = getActiveOpenCameraCharacteristics()?.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+                    set(CaptureRequest.CONTROL_AE_LOCK, aeLockAvailable)
+                } else {
+                    set(CaptureRequest.CONTROL_AE_LOCK, false)
+                }
                 set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
                 set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
                 setAePrecaptureTriggerIfSupported(
@@ -2359,7 +2369,12 @@ class Camera2Controller(private val context: Context) {
                         resolveSupportedAeMode(CaptureRequest.CONTROL_AE_MODE_ON)
                     )
                 }
-                set(CaptureRequest.CONTROL_AE_LOCK, false)
+                if (_state.value.isAeLocked) {
+                    val aeLockAvailable = getActiveOpenCameraCharacteristics()?.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+                    set(CaptureRequest.CONTROL_AE_LOCK, aeLockAvailable)
+                } else {
+                    set(CaptureRequest.CONTROL_AE_LOCK, false)
+                }
                 set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
                 set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
                 setAePrecaptureTriggerIfSupported(
@@ -3986,6 +4001,9 @@ class Camera2Controller(private val context: Context) {
 
                 // 应用所有相机参数（曝光、白平衡、闪光灯、变焦）
                 applyBaseCameraSettings(this, isCapture = false)
+                if (_state.value.isAeLocked) {
+                    set(CaptureRequest.CONTROL_AE_LOCK, true)
+                }
             }
             PLog.i(
                 TAG,
@@ -5221,6 +5239,13 @@ class Camera2Controller(private val context: Context) {
         if (!isCapture) {
             // Preview NR is a pipeline constraint, including custom request keys and RAW preview.
             applyNoiseReductionSettings(builder, currentState, isCapture = false)
+        }
+        if (!isCapture && currentState.isAeLocked) {
+            val aeLockAvailable = getActiveOpenCameraCharacteristics()
+                ?.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+            if (aeLockAvailable) {
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, true)
+            }
         }
         if (isCapture) {
             PLog.i(
@@ -6990,6 +7015,7 @@ class Camera2Controller(private val context: Context) {
         val clampedValue = value.coerceIn(range.lower, range.upper)
         val exposureBias = clampedValue * evStep
         _state.value = _state.value.copy(exposureCompensation = clampedValue, exposureBias = exposureBias)
+        PLog.d("AeEvControl", "EV set to ${"%.1f".format(exposureBias)} (${clampedValue} steps)")
 
         previewRequestBuilder?.apply {
             // 使用统一的曝光设置方法，确保与闪光灯模式正确配合
@@ -7498,6 +7524,9 @@ class Camera2Controller(private val context: Context) {
         try {
             applyPhysicalApertureSettings(builder, _state.value)
             applyFrozenCaptureFocus(builder)
+            if (_state.value.isAeLocked) {
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, true)
+            }
             submitRegularPreviewRequest(session, builder)
         } catch (e: CameraAccessException) {
             PLog.e(TAG, "Failed to update preview", e)
@@ -7849,6 +7878,7 @@ class Camera2Controller(private val context: Context) {
             applyFocusSettings(this, _state.value)
             clearCustomAfRegions(this)
             applyMeteringRegions()
+            set(CaptureRequest.CONTROL_AE_LOCK, false)
             updatePreview()
         }
     }
@@ -7859,7 +7889,7 @@ class Camera2Controller(private val context: Context) {
             handler.post { unlockFocus() }
             return
         }
-        PLog.d(TAG, "Unlock focus")
+        PLog.d("AeEvControl", "AE/AF unlocked")
         restoreContinuousAf()
     }
 
@@ -7879,6 +7909,7 @@ class Camera2Controller(private val context: Context) {
             eyeMeteringPoint = null,
             focusPointSource = FocusPointSource.MANUAL,
             isFocusLocked = false,
+            isAeLocked = false,
             isFocusing = false,
             focusSuccess = null
         )
@@ -7898,14 +7929,15 @@ class Camera2Controller(private val context: Context) {
         )
     }
 
-    fun lockFocusOnPoint(x: Float, y: Float, viewWidth: Int, viewHeight: Int) {
+    fun lockFocusOnPoint(x: Float, y: Float, viewWidth: Int, viewHeight: Int, lockAe: Boolean = true) {
         if (viewWidth <= 0 || viewHeight <= 0) return
-        PLog.d(TAG, "Lock focus on point: x=$x y=$y w=$viewWidth h=$viewHeight")
+        PLog.d("AeEvControl", "AE/AF lock at ($x,$y)")
         focusOnNormalizedPoint(
             normX = x / viewWidth,
             normY = y / viewHeight,
             source = FocusPointSource.MANUAL,
             lockFocus = true,
+            lockAe = lockAe,
             previewViewAspectRatio = viewWidth.toFloat() / viewHeight,
         )
     }
@@ -7939,6 +7971,7 @@ class Camera2Controller(private val context: Context) {
         previewViewAspectRatio: Float? = null,
         preserveMeteringPoint: Boolean = false,
         triggerFocus: Boolean = true,
+        lockAe: Boolean = false,
     ) {
         val handler = cameraHandler
         if (handler != null && Looper.myLooper() != handler.looper) {
@@ -7951,6 +7984,7 @@ class Camera2Controller(private val context: Context) {
                     previewViewAspectRatio = previewViewAspectRatio,
                     preserveMeteringPoint = preserveMeteringPoint,
                     triggerFocus = triggerFocus,
+                    lockAe = lockAe,
                 )
             }
             return
@@ -8002,6 +8036,7 @@ class Camera2Controller(private val context: Context) {
             }
 
             // 存储UI坐标用于显示对焦框
+            val aeLockActive = lockAe || (preserveMeteringPoint && _state.value.isAeLocked)
             _state.value = _state.value.copy(
                 focusPoint = Pair(normalizedX, normalizedY),
                 meteringPoint = if (preserveMeteringPoint || source == FocusPointSource.EYE) {
@@ -8010,9 +8045,13 @@ class Camera2Controller(private val context: Context) {
                 eyeMeteringPoint = _state.value.eyeMeteringPoint.takeIf { source == FocusPointSource.EYE },
                 focusPointSource = source,
                 isFocusLocked = lockFocus,
+                isAeLocked = aeLockActive,
                 isFocusing = triggerFocus,
                 focusSuccess = null
             )
+            if (source == FocusPointSource.MANUAL && !preserveMeteringPoint && !lockAe && !aeLockActive) {
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
+            }
             // AF 区域保持为可见画面的 10%，避免 SCALER_CROP_REGION 变焦后区域相对画面膨胀。
             val afRect = PreviewMeteringMapper.buildCenteredRegion(
                 mapping = mapping,
@@ -8041,6 +8080,15 @@ class Camera2Controller(private val context: Context) {
                 (!preserveMeteringPoint || previewRawMeteringRequest?.target == RawMeteringTarget.EYE)
             ) {
                 applyMeteringRegions()
+            }
+            if (lockAe) {
+                val aeLockAvailable = getActiveOpenCameraCharacteristics()
+                    ?.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+                if (aeLockAvailable) {
+                    builder.set(CaptureRequest.CONTROL_AE_LOCK, true)
+                } else {
+                    PLog.w(TAG, "AE lock requested but not supported")
+                }
             }
             val afMode = CaptureRequest.CONTROL_AF_MODE_AUTO
             _state.value = _state.value.copy(currentAfMode = afMode)
@@ -8729,6 +8777,9 @@ class Camera2Controller(private val context: Context) {
                 addTarget(previewTarget)
                 if (includeVideoSurface) videoTarget?.let(::addTarget)
                 applyBaseCameraSettings(this, isCapture = false)
+                if (_state.value.isAeLocked) {
+                    set(CaptureRequest.CONTROL_AE_LOCK, true)
+                }
             }
             session.setRepeatingRequest(builder.build(), previewCallback, cameraHandler)
             previewRequestBuilder = builder
@@ -10314,7 +10365,12 @@ class Camera2Controller(private val context: Context) {
 
             clearCaptureFocusState("capture sequence finished")
             applyBaseCameraSettings(builder, isCapture = false)
-            builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
+            if (_state.value.isAeLocked) {
+                val aeLockAvailable = getActiveOpenCameraCharacteristics()?.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, aeLockAvailable)
+            } else {
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
+            }
             builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
             setAePrecaptureTriggerIfSupported(
                 builder,

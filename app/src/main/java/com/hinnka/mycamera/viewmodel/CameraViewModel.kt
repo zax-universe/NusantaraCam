@@ -4095,8 +4095,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         cameraController.mergeMeteringPoint()
     }
 
-    fun lockFocusOnPoint(x: Float, y: Float, viewWidth: Int, viewHeight: Int) {
-        cameraController.lockFocusOnPoint(x, y, viewWidth, viewHeight)
+    fun lockFocusOnPoint(x: Float, y: Float, viewWidth: Int, viewHeight: Int, lockAe: Boolean = true) {
+        cameraController.lockFocusOnPoint(x, y, viewWidth, viewHeight, lockAe)
     }
 
     fun unlockFocus() {

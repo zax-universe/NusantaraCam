@@ -337,6 +337,7 @@ data class CameraState(
     val rawAdaptiveMeteringEnabled: Boolean = false,
     val focusPointSource: FocusPointSource = FocusPointSource.MANUAL,
     val isFocusLocked: Boolean = false,
+    val isAeLocked: Boolean = false,
     val isFocusing: Boolean = false,
     val focusSuccess: Boolean? = null,
     val currentAfMode: Int? = null, // 当前的 AF 模式
