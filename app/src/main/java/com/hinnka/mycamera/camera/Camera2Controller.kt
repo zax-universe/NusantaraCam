@@ -9124,6 +9124,14 @@ class Camera2Controller(private val context: Context) {
                     if (torchOn) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
                 )
             }
+            if (torchOn && isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AE_LOCK.name)) {
+                // AE must be free to converge while the torch pulses: with AE locked the
+                // device ignores EV compensation and keeps the (darker) locked exposure,
+                // so the torch blows the live-photo segment out. Release the lock only
+                // for the pulse; finishLiveFlashPulse() restores it.
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, false)
+                PLog.d(TAG, "Live flash pulse: AE lock released for torch pulse (locked=${_state.value.isAeLocked})")
+            }
             if (usesCameraAutoExposure(_state.value)) {
                 builder.set(
                     CaptureRequest.CONTROL_AE_MODE,
@@ -9170,6 +9178,16 @@ class Camera2Controller(private val context: Context) {
         // after this cleanup when the photo pipeline is slow).
         if (isLiveFlashPulseTorch) {
             submitLiveFlashPulseRequest(torchOn = false, triggerAf = false, evCompSteps = 0)
+            // Restore the user's AE lock (released during the torch pulse).
+            if (isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AE_LOCK.name)) {
+                val aeLockAvailable = getActiveOpenCameraCharacteristics()
+                    ?.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+                previewRequestBuilder?.set(
+                    CaptureRequest.CONTROL_AE_LOCK,
+                    _state.value.isAeLocked && aeLockAvailable,
+                )
+                PLog.d(TAG, "Live flash pulse: AE lock restored (locked=${_state.value.isAeLocked}, available=$aeLockAvailable)")
+            }
             if (evCompSteps != 0 && isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION.name)) {
                 previewRequestBuilder?.set(
                     CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,
