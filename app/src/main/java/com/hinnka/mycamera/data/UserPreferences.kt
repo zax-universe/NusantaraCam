@@ -222,6 +222,8 @@ class UserPreferences internal constructor(
     var saveLocation by bool("save_location", false)
     var phantomSaveAsNew by bool("phantom_save_as_new", false)
     var defaultVirtualAperture by float("default_virtual_aperture", 0f)  // 默认虚化光圈，0表示关闭
+    var cinematicVideoEnabled by bool("cinematic_video_enabled", false)  // Cinematic video bokeh
+    var cinematicVideoAperture by float("cinematic_video_aperture", 2.0f)  // f/1 .. f/16
     var defaultBokehStyle by KeyField(
         stringPreferencesKey("default_bokeh_style"), BokehStyle.NATURAL,
         decode = { BokehStyle.fromPersistedName(it) },

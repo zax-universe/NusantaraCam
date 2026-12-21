@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cinematic_video">ภาพยนตร์</string>
+    <string name="cinematic_video_needs_model">แตะเพื่อดาวน์โหลดโมเดลความลึก AI (55 MB)</string>
+    <string name="cinematic_video_downloading">กำลังดาวน์โหลดโมเดลความลึก AI…</string>
+    <string name="cinematic_video_downloading_percent">กำลังดาวน์โหลดโมเดลความลึก AI… %1$d%%</string>
+    <string name="cinematic_video_warming_up">กำลังเตรียมความลึก…</string>
+    <string name="cinematic_video_active_ai">ความลึก AI</string>
+    <string name="cinematic_video_active_hardware">เลนส์ความลึก</string>
+    <string name="cinematic_video_focus_auto">โฟกัสอัตโนมัติ · วัตถุ</string>
+    <string name="cinematic_video_focus_locked">ล็อกโฟกัสแล้ว · แตะเพื่อปลด</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cinematic_video">Кино</string>
+    <string name="cinematic_video_needs_model">Нажмите, чтобы скачать модель глубины ИИ (55 МБ)</string>
+    <string name="cinematic_video_downloading">Загрузка модели глубины ИИ…</string>
+    <string name="cinematic_video_downloading_percent">Загрузка модели глубины ИИ… %1$d%%</string>
+    <string name="cinematic_video_warming_up">Подготовка глубины…</string>
+    <string name="cinematic_video_active_ai">Глубина ИИ</string>
+    <string name="cinematic_video_active_hardware">Объектив глубины</string>
+    <string name="cinematic_video_focus_auto">Автофокус · объект</string>
+    <string name="cinematic_video_focus_locked">Фокус зафиксирован · нажмите, чтобы снять</string>
+</resources>

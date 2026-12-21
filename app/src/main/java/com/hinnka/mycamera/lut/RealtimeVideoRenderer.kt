@@ -12,6 +12,8 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES30
+import com.hinnka.mycamera.cinematic.CinematicBokehGl
+import com.hinnka.mycamera.cinematic.CinematicFrameSource
 import android.opengl.Matrix
 import android.os.Handler
 import android.os.HandlerThread
@@ -59,6 +61,7 @@ class RealtimeVideoRenderer(
     private val inputMode: VideoInputMode = VideoInputMode.YUV,
     private val sharedEisRgbFrames: SharedEisRgbFrameChannel? = null,
     private val isFrameOpticallyInverted: (Long) -> Boolean,
+    private val cinematic: CinematicFrameSource? = null,
 ) {
     companion object {
         private const val TAG = "RealtimeVideoRenderer"
@@ -108,8 +111,10 @@ class RealtimeVideoRenderer(
     private val redHalationAmount = spatialEffectAmount { it.redHalation }
     private val softLightEnabled = softLightAmount > 0.001f
     private val highlightDiffusionEnabled = bloomAmount > 0.001f || redHalationAmount > 0.001f
+    private val cinematicBokehGl = CinematicBokehGl(TAG)
+    private val cinematicEnabled = cinematic != null
     private val postProcessEnabled: Boolean
-        get() = softLightEnabled || highlightDiffusionEnabled || finalFilmGrainEnabled
+        get() = cinematicEnabled || softLightEnabled || highlightDiffusionEnabled || finalFilmGrainEnabled
     private val softLightGl = SoftLightGl(TAG)
     private val highlightDiffusionGl = HighlightDiffusionGl(TAG)
 
@@ -187,6 +192,9 @@ class RealtimeVideoRenderer(
         }
         if (finalFilmGrainEnabled) {
             check(filmGrainGl.prepare()) { "Cannot create realtime video film grain program" }
+        }
+        if (cinematicEnabled) {
+            check(cinematicBokehGl.prepare()) { "Cannot create realtime video cinematic bokeh programs" }
         }
         if (softLightEnabled) {
             check(softLightGl.prepare()) { "Cannot create realtime video soft light programs" }
@@ -454,6 +462,14 @@ class RealtimeVideoRenderer(
         val height = encoderOutputSize.height
         var textureId = colorTextureId
         var framebufferId = colorFramebufferId
+        // Cinematic bokeh first: later passes (soft light, bloom, grain) then act on the already-blurred background.
+        // A null result (no depth yet, or the effect was switched off) simply passes the frame through.
+        if (cinematic != null) {
+            cinematicBokehGl.renderToTexture(textureId, width, height, cinematic, ::drawSimpleQuad)?.let { output ->
+                textureId = output.textureId
+                framebufferId = output.framebufferId
+            }
+        }
         if (softLightEnabled) {
             val output = checkNotNull(
                 softLightGl.renderToTexture(textureId, width, height, softLightAmount, ::drawSimpleQuad)
@@ -1143,6 +1159,7 @@ class RealtimeVideoRenderer(
         filmGrainGl.release()
         softLightGl.release()
         highlightDiffusionGl.release()
+        cinematicBokehGl.release()
         mgcEisRenderer.release()
         previewYuvRenderer.release()
         colorProgramCache.release()

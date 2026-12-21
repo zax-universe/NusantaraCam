@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cinematic_video">Cinematic</string>
+    <string name="cinematic_video_needs_model">Tap to download the AI depth model (55 MB)</string>
+    <string name="cinematic_video_downloading">Downloading AI depth model…</string>
+    <string name="cinematic_video_downloading_percent">Downloading AI depth model… %1$d%%</string>
+    <string name="cinematic_video_warming_up">Preparing depth…</string>
+    <string name="cinematic_video_active_ai">AI depth</string>
+    <string name="cinematic_video_active_hardware">Depth lens</string>
+    <string name="cinematic_video_focus_auto">Auto focus · subject</string>
+    <string name="cinematic_video_focus_locked">Focus locked · tap to release</string>
+</resources>

@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hinnka.mycamera.camera.*
+import com.hinnka.mycamera.cinematic.CinematicVideoController
 import com.hinnka.mycamera.data.ContentRepository
 import com.hinnka.mycamera.data.CaptureButtonStyle
 import com.hinnka.mycamera.data.CaptureSoundRepository
@@ -693,6 +694,19 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val presetPackageManager = PresetPackageManager(application, contentRepository)
 
     private val userPreferencesRepository = contentRepository.userPreferencesRepository
+
+    /** Cinematic video mode: bokeh while recording, aperture f/1 .. f/16 (AI depth, or a depth lens when present). */
+    val cinematicVideo = CinematicVideoController(
+        context = application,
+        scope = viewModelScope,
+        initialEnabled = userPreferencesRepository.current.cinematicVideoEnabled,
+        initialAperture = userPreferencesRepository.current.cinematicVideoAperture,
+    ) { enabled, aperture ->
+        userPreferencesRepository.updateAsync {
+            cinematicVideoEnabled = enabled
+            cinematicVideoAperture = aperture
+        }
+    }
     private val previewEyeFocusProcessor = PreviewEyeFocusProcessor(application)
 
     // 计费管理器
@@ -3359,6 +3373,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 val orientationOffset = userPreferences.value.cameraOrientationOffsets[
                     currentState.currentCameraId
                 ] ?: 0
+                cameraController.cinematicRecordSource =
+                    cinematicVideo.takeIf { it.canRecord }?.recordSource
                 cameraController.startVideoRecording(
                     creativeLutConfig = look.config.takeIf { currentState.lutEnabled },
                     creativeRecipeParams = look.recipe,
