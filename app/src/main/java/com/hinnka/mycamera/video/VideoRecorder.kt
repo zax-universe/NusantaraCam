@@ -21,6 +21,7 @@ import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import androidx.core.app.ActivityCompat
+import com.hinnka.mycamera.cinematic.CinematicFrameSource
 import com.hinnka.mycamera.lut.RealtimeVideoRenderer
 import com.hinnka.mycamera.lut.VideoColorEffectLayer
 import com.hinnka.mycamera.stabilization.DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD
@@ -156,6 +157,7 @@ class VideoRecorder(
     private var requestedColorLayers: List<VideoColorEffectLayer> = emptyList()
     private var requestedInputMode = VideoInputMode.OES
     private var requestedEnhancedStabilization = false
+    private var requestedCinematic: CinematicFrameSource? = null
     private var requestedEnhancedStabilizationStrength = DEFAULT_VIDEO_STABILIZATION_STRENGTH
     private var requestedEnhancedStabilizationLookahead = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD
     private var requestedCinematicConfig: com.hinnka.mycamera.cinematic.CinematicEngineConfig? = null
@@ -249,6 +251,7 @@ class VideoRecorder(
         enhancedStabilizationStrength: Float = DEFAULT_VIDEO_STABILIZATION_STRENGTH,
         enhancedStabilizationLookahead: Int = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD,
         cinematicConfig: com.hinnka.mycamera.cinematic.CinematicEngineConfig? = null,
+        cinematic: CinematicFrameSource? = null,
         recordingPath: VideoRecordingPath = VideoRecordingPath.DCIM_PHOTON,
         recordingTreeUri: String? = null,
         isFrameOpticallyInverted: (Long) -> Boolean = { false },
@@ -273,6 +276,7 @@ class VideoRecorder(
         requestedFlipEncodedFrame = flipEncodedFrame
         requestedInputMode = if (enhancedStabilization) VideoInputMode.YUV else inputMode
         requestedEnhancedStabilization = enhancedStabilization
+        requestedCinematic = cinematic
         requestedEnhancedStabilizationStrength =
             normalizeStabilizationStrength(enhancedStabilizationStrength)
         requestedEnhancedStabilizationLookahead =
@@ -448,6 +452,7 @@ class VideoRecorder(
             enhancedStabilizationLookahead = requestedEnhancedStabilizationLookahead,
             cinematicConfig = cinematicConfig ?: requestedCinematicConfig,
             isFrameOpticallyInverted = isFrameOpticallyInverted,
+            cinematic = requestedCinematic,
         )
         renderer = realtimeRenderer
         realtimeRenderer.initialize(

@@ -28,6 +28,7 @@ import android.util.Size
 import android.view.Surface
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import com.hinnka.mycamera.cinematic.CinematicFrameSource
 import com.hinnka.mycamera.data.RawTuningConfiguration
 import com.hinnka.mycamera.data.RawTuningOverride
 import com.hinnka.mycamera.raw.RawEnginePreviewSource
@@ -653,6 +654,10 @@ class Camera2Controller(private val context: Context) {
     private val failedHighResolutionCaptureProfiles = mutableSetOf<String>()
     private var activeHighResolutionCaptureProfile: String? = null
     private var cachedSensorOrientation: Int = 0
+
+    /** Set by the ViewModel right before a recording starts; null = no cinematic bokeh. */
+    @Volatile
+    var cinematicRecordSource: CinematicFrameSource? = null
     private var cachedLensFacing: Int = CameraCharacteristics.LENS_FACING_BACK
     private var cachedHardwareLevel: Int = CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED
     private var isManualSensorSupported = false
@@ -8603,6 +8608,11 @@ class Camera2Controller(private val context: Context) {
                 "monitorLut=${creativeLutConfig?.title}, recordingLut=${recordingLut?.title}"
         )
         livePhotoRecorder.stopRecordingAndAwaitRelease()
+        val cinematicSource = cinematicRecordSource
+        cinematicSource?.onRecordingStarted(
+            mirrorX = shouldFlipEncodedFrame &&
+                resolveDedicatedVideoOrientationHintDegrees(orientationOffsetDegrees) % 180 == 0,
+        )
         val cinematicConfig = if (_state.value.captureMode == CaptureMode.CINEMATIC) {
             val strengthVal = _state.value.videoConfig.cinematicStabilizationStrength
             val strength = when {
@@ -8653,6 +8663,7 @@ class Camera2Controller(private val context: Context) {
             enhancedStabilizationLookahead =
                 _state.value.videoConfig.enhancedStabilizationLookahead,
             cinematicConfig = cinematicConfig,
+            cinematic = cinematicSource,
             recordingPath = _state.value.videoConfig.recordingPath,
             recordingTreeUri = _state.value.videoConfig.recordingTreeUri,
             onError = { message ->

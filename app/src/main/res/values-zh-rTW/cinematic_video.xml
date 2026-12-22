@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cinematic_video">電影模式</string>
+    <string name="cinematic_video_needs_model">點按下載 AI 深度模型（55 MB）</string>
+    <string name="cinematic_video_downloading">正在下載 AI 深度模型…</string>
+    <string name="cinematic_video_downloading_percent">正在下載 AI 深度模型… %1$d%%</string>
+    <string name="cinematic_video_warming_up">正在準備深度…</string>
+    <string name="cinematic_video_active_ai">AI 深度</string>
+    <string name="cinematic_video_active_hardware">深度鏡頭</string>
+    <string name="cinematic_video_focus_auto">自動對焦 · 主體</string>
+    <string name="cinematic_video_focus_locked">對焦已鎖定 · 點按解除</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cinematic_video">Cinemático</string>
+    <string name="cinematic_video_needs_model">Toca para descargar el modelo de profundidad IA (55 MB)</string>
+    <string name="cinematic_video_downloading">Descargando modelo de profundidad IA…</string>
+    <string name="cinematic_video_downloading_percent">Descargando modelo de profundidad IA… %1$d%%</string>
+    <string name="cinematic_video_warming_up">Preparando profundidad…</string>
+    <string name="cinematic_video_active_ai">Profundidad IA</string>
+    <string name="cinematic_video_active_hardware">Lente de profundidad</string>
+    <string name="cinematic_video_focus_auto">Enfoque automático · sujeto</string>
+    <string name="cinematic_video_focus_locked">Enfoque fijado · toca para soltar</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cinematic_video">Kinomodus</string>
+    <string name="cinematic_video_needs_model">Tippen, um das KI-Tiefenmodell (55 MB) herunterzuladen</string>
+    <string name="cinematic_video_downloading">KI-Tiefenmodell wird geladen…</string>
+    <string name="cinematic_video_downloading_percent">KI-Tiefenmodell wird geladen… %1$d%%</string>
+    <string name="cinematic_video_warming_up">Tiefe wird vorbereitet…</string>
+    <string name="cinematic_video_active_ai">KI-Tiefe</string>
+    <string name="cinematic_video_active_hardware">Tiefenobjektiv</string>
+    <string name="cinematic_video_focus_auto">Autofokus · Motiv</string>
+    <string name="cinematic_video_focus_locked">Fokus gesperrt · Tippen zum Lösen</string>
+</resources>
