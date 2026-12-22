@@ -24,7 +24,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hinnka.mycamera.livephoto.LivePhotoRecorder
 import com.hinnka.mycamera.camera.FocusPointSource
 import com.hinnka.mycamera.camera.MeteringMode
-import com.hinnka.mycamera.cinematic.CinematicFrameSource
 import com.hinnka.mycamera.lut.LutConfig
 import com.hinnka.mycamera.raw.RawEnginePreviewSettings
 import kotlinx.coroutines.flow.StateFlow
@@ -87,7 +86,6 @@ fun CameraPreviewGL(
     onFirstPreviewFrame: (() -> Unit)? = null,
     livePhotoRecorder: LivePhotoRecorder? = null,
     videoLogProfile: VideoLogProfile = VideoLogProfile.OFF,
-    cinematicSource: CinematicFrameSource? = null,
     isEyeFocusBusy: Boolean = false,
     onGLSurfaceViewReady: ((CameraGLSurfaceView) -> Unit)? = null,
     isAutoFocus: Boolean = true,
@@ -344,7 +342,6 @@ fun CameraPreviewGL(
                             livePhotoRecorder.takeIf { captureMode.isPhoto }
                         )
                         glSurfaceView.setVideoLogProfile(videoLogProfile)
-                        glSurfaceView.setCinematicSource(cinematicSource)
                         glSurfaceView.setAutoFocus(isAutoFocus)
                         glSurfaceView.setFocusPeakingEnabled(focusPeakingEnabled)
                         glSurfaceView.setFocusMagnifierTopInset(focusMagnifierTopInsetPx)

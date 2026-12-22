@@ -11,7 +11,6 @@ import android.view.Surface
 import com.hinnka.mycamera.livephoto.LivePhotoRecorder
 import com.hinnka.mycamera.camera.MeteringMode
 import com.hinnka.mycamera.camera.PreviewRawFrameChannel
-import com.hinnka.mycamera.cinematic.CinematicFrameSource
 import com.hinnka.mycamera.lut.LutConfig
 import com.hinnka.mycamera.lut.LutRenderer
 import com.hinnka.mycamera.lut.RawAdaptivePreviewSettings
@@ -513,10 +512,6 @@ class CameraGLSurfaceView @JvmOverloads constructor(
      */
     fun setLivePhotoRecorder(recorder: LivePhotoRecorder?) {
         renderer.livePhotoRecorder = recorder
-    }
-
-    fun setCinematicSource(source: CinematicFrameSource?) {
-        renderer.cinematicSource = source
     }
 
     fun setVideoLogProfile(profile: VideoLogProfile) {

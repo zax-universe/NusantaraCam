@@ -8,8 +8,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
-import com.hinnka.mycamera.cinematic.CinematicBokehGl
-import com.hinnka.mycamera.cinematic.CinematicFrameSource
 import com.hinnka.mycamera.livephoto.LivePhotoRecorder
 import com.hinnka.mycamera.livephoto.resolveLivePhotoRotationDegrees
 import com.hinnka.mycamera.model.ColorRecipeParams
@@ -234,11 +232,6 @@ class LutRenderer(context: Context) : GLSurfaceView.Renderer {
     private var clarityOutputHeight: Int = 0
     private val filmGrainGl = FilmGrainGl(TAG)
     private val highlightDiffusionGl = HighlightDiffusionGl(TAG)
-    private val cinematicBokehGl = CinematicBokehGl(TAG)
-
-    /** Video mode: bokeh in the viewfinder (the recorder has its own pass and its own depth lane). */
-    @Volatile
-    var cinematicSource: CinematicFrameSource? = null
     private val previewLiteEffects = PreviewLiteEffectsGl(TAG)
     private val toneBase = ToneBaseGl(TAG)
     private var filmGrainSourceTextureId: Int = 0
@@ -796,7 +789,6 @@ class LutRenderer(context: Context) : GLSurfaceView.Renderer {
         clarityOutputHeight = 0
         filmGrainGl.resetAfterContextLoss()
         highlightDiffusionGl.resetAfterContextLoss()
-        cinematicBokehGl.resetAfterContextLoss()
         filmGrainSourceTextureId = 0
         filmGrainSourceFboId = 0
         filmGrainSourceWidth = 0
@@ -1672,13 +1664,6 @@ class LutRenderer(context: Context) : GLSurfaceView.Renderer {
                         },
                     )
                 }
-            }
-
-            // Cinematic bokeh (video mode only). Before focus peaking so the overlay stays crisp.
-            cinematicSource?.let { source ->
-                cinematicBokehGl.renderToTexture(
-                    currentTexId, currentWidth, currentHeight, source, ::drawSimpleQuad,
-                )?.let { output -> currentTexId = output.textureId }
             }
 
             // 峰值对焦仅作用于预览，不进入录制
@@ -4108,7 +4093,6 @@ class LutRenderer(context: Context) : GLSurfaceView.Renderer {
         toneBase.release()
         filmGrainGl.release()
         highlightDiffusionGl.release()
-        cinematicBokehGl.release()
         releaseFilmGrainSourceFramebuffer()
 
         // 释放 HDF 实时预览资源

@@ -104,7 +104,6 @@ import com.hinnka.mycamera.ui.camera.m3.M3MultipleExposureOverlay
 import com.hinnka.mycamera.ui.camera.m3.hasNonProManualAdjustments
 import com.hinnka.mycamera.MyCameraApplication
 import com.hinnka.mycamera.R
-import com.hinnka.mycamera.cinematic.CinematicVideoController
 import com.hinnka.mycamera.lut.PresetThumbnailInput
 import com.hinnka.mycamera.camera.AspectRatio
 import com.hinnka.mycamera.camera.CameraState
@@ -448,12 +447,9 @@ fun CameraScreen(
         }
     }
     var isVirtualApertureExpanded by remember(state.captureMode) { mutableStateOf(false) }
-    val cinematicVideo: CinematicVideoController = viewModel.cinematicVideo
-    val showCinematicVideo = state.captureMode == CaptureMode.VIDEO
-    val cinematicApertureActive = showCinematicVideo && cinematicVideo.enabled
     val showVirtualApertureIndicator =
-        (state.captureMode != CaptureMode.VIDEO && state.isVirtualApertureEnabled) ||
-            cinematicApertureActive
+        state.captureMode != CaptureMode.VIDEO &&
+            state.isVirtualApertureEnabled
     LaunchedEffect(
         showVirtualApertureIndicator,
         activePanel,
@@ -1520,9 +1516,6 @@ fun CameraScreen(
                                 } else if (isVirtualApertureExpanded) {
                                     isVirtualApertureExpanded = false
                                 } else {
-                                    if (cinematicApertureActive && w > 0 && h > 0) {
-                                        cinematicVideo.tapFocus(x / w, y / h)
-                                    }
                                     viewModel.focusOnPoint(x, y, w, h)
                                 }
                             },
@@ -1555,7 +1548,6 @@ fun CameraScreen(
                             },
                             livePhotoRecorder = viewModel.livePhotoRecorder,
                             videoLogProfile = state.videoConfig.logProfile,
-                            cinematicSource = cinematicVideo.previewSource.takeIf { cinematicApertureActive },
                             isEyeFocusBusy = viewModel.isEyeFocusBusy,
                             isAutoFocus = state.isAutoFocus,
                             focusPeakingEnabled = focusPeakingEnabled && !state.isHyperfocalFocusEnabled,
@@ -1678,7 +1670,7 @@ fun CameraScreen(
                             )
                         }
 
-                        if (showLivePhotoIndicator || showVirtualApertureIndicator || showCinematicVideo) {
+                        if (showLivePhotoIndicator || showVirtualApertureIndicator) {
                             Column(
                                 modifier = Modifier
                                     .padding(
@@ -1709,15 +1701,9 @@ fun CameraScreen(
                                         }
                                     }
                                 }
-                                if (showCinematicVideo) {
-                                    CinematicVideoChip(
-                                        controller = cinematicVideo,
-                                        isRecording = state.videoRecordingState.isRecording,
-                                    )
-                                }
                                 if (showVirtualApertureIndicator) {
                                     VirtualApertureControl(
-                                        aperture = if (cinematicApertureActive) cinematicVideo.aperture else state.virtualAperture,
+                                        aperture = state.virtualAperture,
                                         expanded = isVirtualApertureExpanded,
                                         onToggleExpanded = {
                                             if (isVirtualApertureExpanded) {
@@ -1729,11 +1715,7 @@ fun CameraScreen(
                                                 isVirtualApertureExpanded = true
                                             }
                                         },
-                                        onApertureChange = if (cinematicApertureActive) {
-                                            cinematicVideo::updateAperture
-                                        } else {
-                                            viewModel::setAperture
-                                        },
+                                        onApertureChange = viewModel::setAperture,
                                         onBadgeBoundsChanged = { virtualApertureBadgeBounds = it },
                                         onPanelBoundsChanged = { virtualAperturePanelBounds = it }
                                     )
