@@ -54,6 +54,8 @@ sealed interface DepthModelDownloadState {
 object DepthModelManager {
     private const val TAG = "DepthModelManager"
     private const val MODEL_DIRECTORY = "ml_models/depth"
+    /** Dedicated install location of the cheap bundled V2 model used by the cinematic lanes. */
+    private const val CINEMATIC_V2_DIRECTORY = "ml_models/depth_cinematic_v2"
     private const val DEPTH_PRO_2_DIRECTORY = "ml_models/depth_pro_2"
     private const val MODEL_FILE_NAME = "depth.tflite"
     private const val MODEL_PART_FILE_NAME = "depth.tflite.part"
@@ -88,6 +90,53 @@ object DepthModelManager {
 
     /** The variant of [model] actually installed (bundled V2 vs downloaded V3). */
     internal fun activeVariant(model: DepthModel.Estimator): DepthModel = installedVariant[model] ?: model
+
+    /**
+     * Model the cinematic/bokeh lanes should request. Defaults to the cheap bundled Depth
+     * Anything V2 (98x98) — far cheaper than the DA3 download and enough for bokeh — unless
+     * the user forces the higher-quality DA3 model via the cinematic depth preference.
+     */
+    fun cinematicLaneModel(forceDa3: Boolean): DepthModel.Estimator =
+        if (forceDa3) DepthModel.DEPTH_ANYTHING_V3 else DepthModel.DEPTH_ANYTHING_V2_BUNDLED
+
+    /**
+     * Installs the bundled Depth Anything V2 fallback into its dedicated directory
+     * (idempotent, header-checked) so the cinematic lanes can run the cheap model even
+     * while the full DA3 model is installed at the shared path. Safe to call repeatedly;
+     * runs file IO, so call it off the main thread.
+     */
+    fun ensureBundledV2ForCinematicLanes(context: Context): Boolean {
+        val appContext = context.applicationContext
+        val destination = modelFile(appContext, DepthModel.DEPTH_ANYTHING_V2_BUNDLED)
+        if (hasModelHeader(destination, DepthModel.DEPTH_ANYTHING_V2_BUNDLED)) return true
+        val directory = modelDirectory(appContext, DepthModel.DEPTH_ANYTHING_V2_BUNDLED)
+        return try {
+            if (!directory.isDirectory && !directory.mkdirs()) {
+                PLog.w(TAG, "Cannot create the cinematic V2 depth model directory: ${directory.absolutePath}")
+                return false
+            }
+            val part = File(directory, MODEL_PART_FILE_NAME)
+            appContext.assets.open(BUNDLED_MODEL_ASSET_PATH).use { input ->
+                part.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (!hasModelHeader(part, DepthModel.DEPTH_ANYTHING_V2_BUNDLED)) {
+                PLog.w(TAG, "Bundled depth model asset has an unexpected size or header (cinematic lanes)")
+                part.delete()
+                return false
+            }
+            if (destination.exists()) destination.delete()
+            if (!part.renameTo(destination)) {
+                PLog.w(TAG, "Cannot move the cinematic V2 depth model into place")
+                part.delete()
+                return false
+            }
+            PLog.i(TAG, "Installed bundled Depth Anything V2 depth model for the cinematic lanes")
+            true
+        } catch (e: Exception) {
+            PLog.w(TAG, "Cannot install the bundled depth model for the cinematic lanes", e)
+            false
+        }
+    }
 
     /** Resolves the built-in variant a file belongs to by size (DA3 path hosts V3 or bundled V2). */
     private fun variantForFile(file: File, model: DepthModel.Estimator): DepthModel.Estimator = when (model) {
@@ -743,7 +792,9 @@ object DepthModelManager {
 
     private fun modelDirectory(context: Context, model: DepthModel.Estimator): File = when (model) {
         DepthModel.DEPTH_ANYTHING_V3 -> File(context.filesDir, MODEL_DIRECTORY)
-        DepthModel.DEPTH_ANYTHING_V2_BUNDLED -> File(context.filesDir, MODEL_DIRECTORY)
+        // The bundled V2 gets its own location so the cinematic lanes can use it even when
+        // the full DA3 model is installed at the shared DA3 path.
+        DepthModel.DEPTH_ANYTHING_V2_BUNDLED -> File(context.filesDir, CINEMATIC_V2_DIRECTORY)
         DepthModel.APPLE_DEPTH_PRO_2 -> File(context.filesDir, DEPTH_PRO_2_DIRECTORY)
         is DepthModel.Imported -> File(importedModelRoot(context), model.cacheKey)
     }

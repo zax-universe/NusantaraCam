@@ -168,6 +168,15 @@ class CinematicVideoController(
         DepthModelManager.download(appContext, source, DepthModel.DEPTH_ANYTHING_V3)
     }
 
+    /**
+     * Depth model choice for the AI lanes: the cheap bundled Depth Anything V2 (98x98) by
+     * default; [enabled] forces the higher-quality (and much heavier) DA3 model.
+     */
+    fun setForceHighQualityDepthModel(enabled: Boolean) {
+        previewLane.forceHighQualityModel = enabled
+        recordLane.forceHighQualityModel = enabled
+    }
+
     /** Call when a hardware depth stream was added to the camera session (or removed with null). */
     internal fun attachHardwareDepth(reader: HardwareDepthReader?) {
         hardwareReader = reader

@@ -72,6 +72,12 @@ class CinematicGyroTracker(
     private var tsOffsetWindowCount = 0
     @Volatile private var tsOffsetEstimateNs = -1L
 
+    // --- Observed camera frame intervals (for the adaptive rotVec match gate). ---
+    private val frameIntervalWindow = LongArray(FRAME_INTERVAL_WINDOW_SAMPLES)
+    private var frameIntervalWindowIdx = 0
+    private var frameIntervalWindowCount = 0
+    @Volatile private var lastFrameTimestampNs = 0L
+
     // latest gyro rate (rad/s)
     @Volatile private var lastGx = 0f
     @Volatile private var lastGy = 0f
@@ -141,6 +147,18 @@ class CinematicGyroTracker(
      */
     fun noteCameraFrameTimestamp(frameTimestampNs: Long) {
         if (frameTimestampNs <= 0L) return
+        // Track the observed frame interval for the adaptive rotVec match gate
+        // (at 5-9 fps recording frames are >110 ms apart by design).
+        val prev = lastFrameTimestampNs
+        if (prev > 0L && frameTimestampNs > prev) {
+            val interval = frameTimestampNs - prev
+            synchronized(tsOffsetLock) {
+                frameIntervalWindow[frameIntervalWindowIdx] = interval
+                frameIntervalWindowIdx = (frameIntervalWindowIdx + 1) % FRAME_INTERVAL_WINDOW_SAMPLES
+                if (frameIntervalWindowCount < FRAME_INTERVAL_WINDOW_SAMPLES) frameIntervalWindowCount++
+            }
+        }
+        lastFrameTimestampNs = frameTimestampNs
         val offset = (SystemClock.elapsedRealtimeNanos() - frameTimestampNs)
             .coerceIn(0L, MAX_TS_OFFSET_NS)
         synchronized(tsOffsetLock) {
@@ -174,6 +192,54 @@ class CinematicGyroTracker(
         val q0 = nearestQuaternion(t0Ns) ?: return null
         val q1 = nearestQuaternion(t1Ns) ?: return null
         return quatMultiply(quatConjugate(q0), q1) // q0^-1 * q1
+    }
+
+    /**
+     * SmoothCam-style gyro-first fallback: relative rotation quaternion between two
+     * timestamps (sensor time base) obtained by integrating the angular velocity from the
+     * gyro ring over [t0Ns, t1Ns] (sum omega*dt, small-angle quaternion composition).
+     * Returns null when no gyro samples cover the interval. Output [qx,qy,qz,qw] in the
+     * device/sensor frame.
+     */
+    fun gyroIntegratedRotation(t0Ns: Long, t1Ns: Long): FloatArray? {
+        if (!hasGyro || t1Ns <= t0Ns) return null
+        val end = gyroWriteIdx
+        val start = maxOf(0, end - gyroCapacity)
+        var q = floatArrayOf(0f, 0f, 0f, 1f)
+        var prevTs = t0Ns
+        var prevWx = 0f
+        var prevWy = 0f
+        var prevWz = 0f
+        var samples = 0
+        for (idx in start until end) {
+            val i = idx and gyroMask
+            val ts = gyroTsNs[i]
+            if (ts > t1Ns) break
+            if (ts < prevTs) continue
+            if (ts > prevTs && (prevWx != 0f || prevWy != 0f || prevWz != 0f)) {
+                q = quatMultiply(quatFromAngularRate(prevWx, prevWy, prevWz, (ts - prevTs) / 1e9), q)
+            }
+            prevTs = ts
+            prevWx = gx[i]; prevWy = gy[i]; prevWz = gz[i]
+            samples++
+        }
+        if (samples == 0) return null
+        // Tail: hold the last observed rate until t1Ns.
+        if (t1Ns > prevTs && (prevWx != 0f || prevWy != 0f || prevWz != 0f)) {
+            q = quatMultiply(quatFromAngularRate(prevWx, prevWy, prevWz, (t1Ns - prevTs) / 1e9), q)
+        }
+        return q
+    }
+
+    /** Small-angle quaternion for a constant angular rate (rad/s) applied for dt seconds. */
+    private fun quatFromAngularRate(wx: Float, wy: Float, wz: Float, dtSeconds: Double): FloatArray {
+        val norm = kotlin.math.sqrt(wx * wx + wy * wy + wz * wz)
+        if (norm <= 1e-9f || dtSeconds <= 0.0) return floatArrayOf(0f, 0f, 0f, 1f)
+        val angle = norm * dtSeconds
+        val half = angle * 0.5
+        val s = sin(half).toFloat() / norm
+        val c = cos(half).toFloat()
+        return floatArrayOf(wx * s, wy * s, wz * s, c)
     }
 
     /**
@@ -256,9 +322,19 @@ class CinematicGyroTracker(
             if (d < bestDist) { bestDist = d; bestI = i }
         }
         if (bestI < 0) return null
-        // reject if too far (> 50 ms)
-        if (bestDist > 50_000_000L) return null
+        // Adaptive gate: max(50 ms, 3x median observed frame interval) — at 5-9 fps the
+        // recording frames are >110 ms apart by design, so a fixed 50 ms gate never matches.
+        if (bestDist > matchGateNs()) return null
         return floatArrayOf(qx[bestI], qy[bestI], qz[bestI], qw[bestI])
+    }
+
+    private fun matchGateNs(): Long {
+        val median = synchronized(tsOffsetLock) {
+            if (frameIntervalWindowCount == 0) 0L
+            else frameIntervalWindow.copyOf(frameIntervalWindowCount)
+                .also { it.sort() }[frameIntervalWindowCount / 2]
+        }
+        return maxOf(50_000_000L, 3L * median)
     }
 
     private fun quatConjugate(q: FloatArray): FloatArray = floatArrayOf(-q[0], -q[1], -q[2], q[3])
@@ -279,6 +355,7 @@ class CinematicGyroTracker(
         private const val MAX_TS_OFFSET_NS = 2L * 60L * 60L * 1_000_000_000L // 2 h
         private const val TS_OFFSET_WINDOW_SAMPLES = 33
         private const val TS_OFFSET_EMA_SHIFT = 4
+        private const val FRAME_INTERVAL_WINDOW_SAMPLES = 16
 
         /**
          * Decomposes a relative device-frame quaternion (from [relativeRotation]) into

@@ -226,6 +226,8 @@ class UserPreferences internal constructor(
     var defaultVirtualAperture by float("default_virtual_aperture", 0f)  // 默认虚化光圈，0表示关闭
     var cinematicVideoEnabled by bool("cinematic_video_enabled", false)  // Cinematic video bokeh
     var cinematicVideoAperture by float("cinematic_video_aperture", 2.0f)  // f/1 .. f/16
+    /** Force the cinematic/bokeh lanes to the high-quality DA3 depth model instead of the bundled V2. */
+    var cinematicDepthForceDa3 by bool("cinematic_depth_force_da3", false)
     var defaultBokehStyle by KeyField(
         stringPreferencesKey("default_bokeh_style"), BokehStyle.NATURAL,
         decode = { BokehStyle.fromPersistedName(it) },

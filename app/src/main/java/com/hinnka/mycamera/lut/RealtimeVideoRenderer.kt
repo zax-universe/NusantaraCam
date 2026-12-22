@@ -123,6 +123,15 @@ class RealtimeVideoRenderer(
     private var cinematicSourceGyro = 0
     private var cinematicSourceHybrid = 0
     private var cinematicQualityAccum: Double = 0.0
+    // Adaptive analysis resolution ladder (item: keep engine under its per-frame budget).
+    private var cinematicAnalysisLadder: IntArray = intArrayOf()
+    private var cinematicLongEdge = 0
+    private var cinematicAnalysisWidth = 0
+    private var cinematicAnalysisHeight = 0
+    private var cinematicOverBudgetWindows = 0
+    private var cinematicUnderBudgetWindows = 0
+    @Volatile private var cinematicCheapMode = false
+    private var cinematicCheapModeLogged = false
     private val filmGrainAmount: Float
         get() = layers.lastOrNull { it.params.filmGrain > 0.001f }?.params?.filmGrain ?: 0f
     private val finalFilmGrainEnabled: Boolean
@@ -257,26 +266,12 @@ class RealtimeVideoRenderer(
                     // Tier is a perf budget only (analysis size, smoothing, lookahead budget);
                     // it must not gate gyro fusion (BUG: unmatched GL_RENDERER strings fall
                     // through to LIGHT and silently disabled gyro on capable devices).
-                    val cfg = cinematicConfig.copy(tier = cap.tier)
-                    val longEdge = cfg.analysisLongEdge
-                    val srcW = cameraInputSize.width
-                    val srcH = cameraInputSize.height
-                    val scale = minOf(1f, longEdge.toFloat() / maxOf(srcW, srcH).toFloat())
-                    val aw = max(64, (srcW * scale).toInt())
-                    val ah = max(64, (srcH * scale).toInt())
-                    cinematicStabilizer.configure(cfg, aw, ah)
-                    cinematicNativeHandle = com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeCreate(aw, ah)
-                    cinematicConfigured = cinematicNativeHandle != 0L
-                    if (cinematicConfigured) {
-                        com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeConfigure(
-                            cinematicNativeHandle,
-                            cfg.maxCropFraction,
-                            cfg.strength.value,
-                            cfg.deadbandPx,
-                            cfg.smoothingAlpha,
-                            cfg.lookaheadFrames,
-                        )
-                    }
+                    // Build the adaptive analysis ladder from the initial size (480 -> 320 -> 240 -> 160).
+                    val initialLongEdge = cinematicConfig.analysisLongEdge
+                    cinematicAnalysisLadder = (intArrayOf(480, 320, 240, 160).filter { it <= initialLongEdge } +
+                        intArrayOf(initialLongEdge)).distinct().sortedDescending().toIntArray()
+                    cinematicLongEdge = initialLongEdge
+                    cinematicConfigured = configureCinematicEngine()
                     // Gyro fusion: start whenever the engine is configured and sensors exist,
                     // independent of the GPU tier.
                     if (cinematicConfigured) {
@@ -296,7 +291,7 @@ class RealtimeVideoRenderer(
                             PLog.w(TAG, "Cinematic gyro tracker unavailable: no rotation vector / gyroscope sensor")
                         }
                     }
-                    PLog.i(TAG, "Cinematic engine init: tier=${cap.tier} gpu=${cap.renderer} analysis=${aw}x${ah} strength=${cfg.strength} native=$cinematicConfigured gyro=${cinematicGyroActive} lookahead=${cfg.lookaheadFrames} horizon=${cfg.horizonMode}")
+                    PLog.i(TAG, "Cinematic engine init: tier=${cap.tier} gpu=${cap.renderer} analysis=${cinematicAnalysisWidth}x${cinematicAnalysisHeight} strength=${cinematicConfig.strength} native=$cinematicConfigured gyro=${cinematicGyroActive} lookahead=${effectiveLookahead()} horizon=${cinematicConfig.horizonMode}")
                     if (!cinematicConfigured) {
                         PLog.w(TAG, "Cinematic native unavailable, passthrough")
                         cinematicDropToPassthrough = true
@@ -355,11 +350,12 @@ class RealtimeVideoRenderer(
         mapPresentationTimeNs: (cameraTimestampNs: Long) -> Long,
         yuvImage: Image? = null,
         onSnapshot: ((Bitmap?) -> Unit)? = null,
+        cinematicBacklog: Int = 0,
     ): Long? {
         if (!initialized || !makeCurrent()) return null
         timing?.beginFrame()
         try {
-            return renderCurrentFrame(mapPresentationTimeNs, yuvImage, onSnapshot)
+            return renderCurrentFrame(mapPresentationTimeNs, yuvImage, onSnapshot, cinematicBacklog)
         } finally {
             timing?.endFrame()
         }
@@ -369,6 +365,7 @@ class RealtimeVideoRenderer(
         mapPresentationTimeNs: (Long) -> Long,
         yuvImage: Image?,
         onSnapshot: ((Bitmap?) -> Unit)?,
+        cinematicBacklog: Int,
     ): Long? {
         var sourceTextureSource = PreviewColorTextureSource.TEXTURE_2D
         var sourceTextureTarget = GLES30.GL_TEXTURE_2D
@@ -380,6 +377,10 @@ class RealtimeVideoRenderer(
         val session = stabilizationSession
         val stabilizationOperational = enhancedStabilizationEnabled &&
             stabilizationSessionStarted && session?.isOperational == true
+        // Backpressure drop policy: when the recorder is more than ~2 frames behind, skip
+        // cinematic processing for this stale frame (passthrough transform) instead of
+        // making the GL thread fall further behind and stalling the camera callback.
+        val cinematicFrameStale = cinematicBacklog > 2
         if (stabilizationSessionStarted && !stabilizationOperational) {
             sharedRgbProducer?.close()
             sharedRgbProducer = null
@@ -412,9 +413,17 @@ class RealtimeVideoRenderer(
             sourceTextureId = timing.cpu("yuv.total") { previewYuvRenderer.render(image) }
             if (sourceTextureId == 0) return null
             timestampNs = image.timestamp
+            var skippedCinematic = false
             if (cinematicStabilizer != null && cinematicConfigured && !cinematicDropToPassthrough) {
-                val t = timing.cpu("cinematic.motion") { computeCinematicTransform(image) }
-                if (t.valid) cinematicLastTransform = t
+                if (cinematicFrameStale) {
+                    // Stale frame under backpressure: passthrough transform, no engine work.
+                    skippedCinematic = true
+                } else {
+                    val t = timing.cpu("cinematic.motion") { computeCinematicTransform(image) }
+                    if (t.valid) cinematicLastTransform = t
+                }
+            }
+            if (!skippedCinematic && cinematicLastTransform.valid) {
                 sourceCropRect = cinematicLastTransform.cropRect
             }
         }
@@ -428,7 +437,7 @@ class RealtimeVideoRenderer(
         } else {
             firstPassMvpMatrix
         }
-        val frameMvpMatrix = if (cinematicLastTransform.valid) {
+        val frameMvpMatrix = if (cinematicLastTransform.valid && !cinematicFrameStale) {
             val m = FloatArray(16)
             // clipMatrix * baseMvp (apply stabilization in clip space after base orientation)
             android.opengl.Matrix.multiplyMM(m, 0, cinematicLastTransform.clipMatrix, 0, baseMvp, 0)
@@ -633,7 +642,9 @@ class RealtimeVideoRenderer(
                 val prev = cinematicLastFrameTsNs
                 cinematicLastFrameTsNs = ts
                 if (prev > 0L && ts > prev) {
-                    val qRel = gyro.relativeRotation(gyro.toSensorTimeBase(prev), gyro.toSensorTimeBase(ts))
+                    val sensorPrev = gyro.toSensorTimeBase(prev)
+                    val sensorNow = gyro.toSensorTimeBase(ts)
+                    val qRel = gyro.relativeRotation(sensorPrev, sensorNow)
                     if (qRel != null) {
                         val (roll, pitch, yaw) = com.hinnka.mycamera.cinematic.CinematicGyroTracker.screenEulerAngles(
                             qRel, gyro.sensorOrientationDegrees,
@@ -641,16 +652,30 @@ class RealtimeVideoRenderer(
                         com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeSetGyroDelta(handle, roll, pitch, yaw, 1.0f)
                         cinematicGyroNullFrames = 0
                     } else {
-                        com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeSetGyroDelta(handle, 0f, 0f, 0f, 0f)
                         cinematicGyroNullFrames++
+                        // SmoothCam-style gyro-first fallback: when rotVec matching keeps
+                        // failing (>=5 frames), integrate the gyro ring angular velocity over
+                        // the frame interval instead. Keeps fusion non-inert without rotVec.
+                        val fallbackQ = if (cinematicGyroNullFrames >= 5) {
+                            gyro.gyroIntegratedRotation(sensorPrev, sensorNow)
+                        } else null
+                        if (fallbackQ != null) {
+                            val (roll, pitch, yaw) = com.hinnka.mycamera.cinematic.CinematicGyroTracker.screenEulerAngles(
+                                fallbackQ, gyro.sensorOrientationDegrees,
+                            )
+                            com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeSetGyroDelta(handle, roll, pitch, yaw, 0.6f)
+                        } else {
+                            com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeSetGyroDelta(handle, 0f, 0f, 0f, 0f)
+                        }
                         if (cinematicGyroNullFrames >= 30 && !cinematicGyroNullLogged) {
                             cinematicGyroNullLogged = true
-                            PLog.w(TAG, "Cinematic gyro: no rotation-vector match for ${cinematicGyroNullFrames} consecutive frames (rotVec seen=${gyro.hasRotationVector}, tsOffsetNs=${gyro.timestampOffsetEstimateNs}) — gyro fusion inert")
+                            PLog.w(TAG, "Cinematic gyro: no rotation-vector match for ${cinematicGyroNullFrames} consecutive frames (rotVec seen=${gyro.hasRotationVector}, tsOffsetNs=${gyro.timestampOffsetEstimateNs}) — using gyro-integration fallback=${fallbackQ != null}")
                         }
                     }
                 }
-                // Horizon lock
-                val horizonOn = cinematicConfig?.horizonMode == com.hinnka.mycamera.cinematic.CinematicHorizonMode.ON
+                // Horizon lock (disabled in cheap mode)
+                val horizonOn = cinematicConfig?.horizonMode == com.hinnka.mycamera.cinematic.CinematicHorizonMode.ON &&
+                    !cinematicCheapMode
                 if (horizonOn) {
                     val rollNow = gyro.currentRollRadians() ?: 0f
                     com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeSetHorizon(handle, true, rollNow)
@@ -752,22 +777,105 @@ class RealtimeVideoRenderer(
             com.hinnka.mycamera.cinematic.CinematicQualityTier.LIGHT -> 2.5
             else -> 4.0
         }
-        if (avgMs > budgetMs && (cinematicConfig?.lookaheadFrames ?: 0) > 0) {
-            val newLookahead = ((cinematicConfig?.lookaheadFrames ?: 1) - 1).coerceAtLeast(0)
-            PLog.w(TAG, "Cinematic adaptive: engineMs avg=$avgMs > budget=$budgetMs, dropping lookahead to $newLookahead")
-            com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeConfigure(
-                cinematicNativeHandle,
-                cinematicConfig?.maxCropFraction ?: 0.12f,
-                cinematicConfig?.strength?.value ?: 1f,
-                cinematicConfig?.deadbandPx ?: 0.35f,
-                cinematicConfig?.smoothingAlpha ?: 0.08f,
-                newLookahead,
-            )
-        } else if (avgMs > budgetMs * 2.0) {
-            PLog.w(TAG, "Cinematic adaptive: engine too slow ($avgMs ms), passthrough to protect encoder")
-            cinematicDropToPassthrough = true
+        if (avgMs > budgetMs * 1.5) cinematicOverBudgetWindows++ else cinematicOverBudgetWindows = 0
+        if (avgMs < budgetMs * 0.6) cinematicUnderBudgetWindows++ else cinematicUnderBudgetWindows = 0
+
+        // Very weak GPU: even at the lowest analysis size the engine stays over budget.
+        // Keep visual smoothing but permanently disable the horizon-lock warp and lookahead.
+        if (!cinematicCheapMode &&
+            cinematicOverBudgetWindows >= 2 &&
+            cinematicAnalysisLadder.indexOf(cinematicLongEdge) == cinematicAnalysisLadder.lastIndex
+        ) {
+            cinematicCheapMode = true
+            if (!cinematicCheapModeLogged) {
+                cinematicCheapModeLogged = true
+                PLog.w(TAG, "Cinematic cheap mode: engineMs avg=$avgMs > budget=$budgetMs even at analysis=$cinematicLongEdge; disabling horizon lock and lookahead permanently")
+            }
+            configureCinematicEngine()
+            cinematicOverBudgetWindows = 0
+            return
+        }
+
+        // Step down the analysis resolution when the engine is over budget (~1.5x) for 2 windows.
+        if (!cinematicCheapMode && cinematicOverBudgetWindows >= 2) {
+            val idx = cinematicAnalysisLadder.indexOf(cinematicLongEdge)
+            if (idx in 0 until cinematicAnalysisLadder.lastIndex) {
+                val next = cinematicAnalysisLadder[idx + 1]
+                val previous = cinematicLongEdge
+                cinematicLongEdge = next
+                if (configureCinematicEngine()) {
+                    PLog.w(TAG, "Cinematic adaptive: engineMs avg=$avgMs > 1.5x budget=$budgetMs, analysis long edge $previous -> $next")
+                    cinematicOverBudgetWindows = 0
+                    cinematicUnderBudgetWindows = 0
+                } else {
+                    cinematicLongEdge = previous
+                }
+            }
+            return
+        }
+
+        // Step back up one level when comfortably under budget for several windows.
+        if (!cinematicCheapMode && cinematicUnderBudgetWindows >= 3) {
+            val idx = cinematicAnalysisLadder.indexOf(cinematicLongEdge)
+            if (idx > 0) {
+                val next = cinematicAnalysisLadder[idx - 1]
+                val previous = cinematicLongEdge
+                cinematicLongEdge = next
+                if (configureCinematicEngine()) {
+                    PLog.i(TAG, "Cinematic adaptive: engineMs avg=$avgMs comfortably under budget=$budgetMs, analysis long edge $previous -> $next")
+                    cinematicOverBudgetWindows = 0
+                    cinematicUnderBudgetWindows = 0
+                } else {
+                    cinematicLongEdge = previous
+                }
+            }
         }
     }
+
+    /**
+     * (Re)configures the cinematic engine for the current [cinematicLongEdge], reallocating the
+     * native handle so analysis buffers match the new analysis size. Must be called on the
+     * recording GL thread.
+     */
+    private fun configureCinematicEngine(): Boolean {
+        val cfgBase = cinematicConfig ?: return false
+        val stabilizer = cinematicStabilizer ?: return false
+        val longEdge = cinematicLongEdge
+        val srcW = cameraInputSize.width
+        val srcH = cameraInputSize.height
+        val scale = minOf(1f, longEdge.toFloat() / maxOf(srcW, srcH).toFloat())
+        val aw = max(64, (srcW * scale).toInt())
+        val ah = max(64, (srcH * scale).toInt())
+        val cfg = cfgBase.copy(
+            tier = com.hinnka.mycamera.cinematic.detectGpuCapability().tier,
+            lookaheadFrames = effectiveLookahead(),
+        )
+        stabilizer.configure(cfg, aw, ah)
+        val newHandle = com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeCreate(aw, ah)
+        if (newHandle != 0L) {
+            com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeConfigure(
+                newHandle,
+                cfg.maxCropFraction,
+                cfg.strength.value,
+                cfg.deadbandPx,
+                cfg.smoothingAlpha,
+                cfg.lookaheadFrames,
+            )
+        }
+        val oldHandle = cinematicNativeHandle
+        if (oldHandle != 0L && oldHandle != newHandle) {
+            runCatching { com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeRelease(oldHandle) }
+        }
+        cinematicNativeHandle = newHandle
+        cinematicAnalysisWidth = aw
+        cinematicAnalysisHeight = ah
+        cinematicConfigured = newHandle != 0L
+        return cinematicConfigured
+    }
+
+    /** Lookahead after the cheap-mode override (0 when visual smoothing only). */
+    private fun effectiveLookahead(): Int =
+        if (cinematicCheapMode) 0 else cinematicConfig?.lookaheadFrames ?: 0
 
     private fun maybeDowngradeCinematic() {
         // If we keep failing repeatedly, fallback to passthrough to protect recording.

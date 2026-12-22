@@ -707,6 +707,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             cinematicVideoAperture = aperture
         }
     }
+
+    init {
+        // Cinematic depth model choice: cheap bundled V2 by default, DA3 when the user opts in.
+        viewModelScope.launch {
+            userPreferencesRepository.flow { it.cinematicDepthForceDa3 }.collect { forceDa3 ->
+                cinematicVideo.setForceHighQualityDepthModel(forceDa3)
+            }
+        }
+    }
     private val previewEyeFocusProcessor = PreviewEyeFocusProcessor(application)
 
     // 计费管理器

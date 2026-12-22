@@ -73,6 +73,8 @@ class VideoRecorder(
         private const val AUDIO_STEREO_BITRATE = 192_000
         private const val I_FRAME_INTERVAL = 1
         private const val UNSET_TIMESTAMP = Long.MIN_VALUE
+        /** Max YUV frames queued for the renderer before the oldest are dropped (backpressure). */
+        private const val MAX_PENDING_REALTIME_FRAMES = 2
         private const val NANOS_PER_SECOND = 1_000_000_000L
         private const val MICROS_PER_SECOND = 1_000_000L
         private const val MAX_AUDIO_HARDWARE_TIMESTAMP_LAG_NS = 1_000_000_000L
@@ -210,6 +212,7 @@ class VideoRecorder(
     private var statsRenderedFrames: Int = 0
     private var statsRenderTimeTotalMs: Long = 0L
     private var statsRenderTimeMaxMs: Long = 0L
+    private var statsBackpressureDroppedFrames: Int = 0
 
     private var videoDrainJob: Job? = null
     private var audioDrainJob: Job? = null
@@ -478,6 +481,16 @@ class VideoRecorder(
         // SurfaceTexture exposes only its newest frame; YUV leases and EIS results are FIFO.
         pendingRealtimeFrameCount = if (requestedInputMode == VideoInputMode.OES) 1
             else pendingRealtimeFrameCount + 1
+        // Backpressure drop policy: the camera producer (and the shared preview consumer) must
+        // never stall behind a slow GL thread. If the FIFO is more than
+        // [MAX_PENDING_REALTIME_FRAMES] deep, close the oldest leases instead of queueing them.
+        if (requestedInputMode != VideoInputMode.OES && !requestedEnhancedStabilization) {
+            while (pendingYuvFrames.size > MAX_PENDING_REALTIME_FRAMES) {
+                pendingYuvFrames.removeFirst()?.close()
+                pendingRealtimeFrameCount -= 1
+                statsBackpressureDroppedFrames += 1
+            }
+        }
         if (!renderLoopRunning) {
             renderLoopRunning = true
             scope.launch(renderDispatcher) {
@@ -1264,6 +1277,8 @@ class VideoRecorder(
                         mapPresentationTimeNs = ::mapCameraTimestampToBoottimeNs,
                         yuvImage = frame?.image,
                         onSnapshot = snapshotCallback,
+                        // Let the renderer skip cinematic processing when we are behind.
+                        cinematicBacklog = synchronized(realtimeFrameLock) { pendingRealtimeFrameCount },
                     )
                 } ?: continue
                 establishTimelineOrigin(presentationTimeNs / 1_000L)
@@ -1312,7 +1327,7 @@ class VideoRecorder(
             "Video encoder stats: requested=${requestedFps}, incomingFps=${"%.1f".format(incomingFps)}, " +
                 "acceptedFps=${"%.1f".format(acceptedFps)}, renderedFps=${"%.1f".format(renderedFps)}, " +
                 "pendingFrames=$pendingRealtimeFrameCount, avgRenderMs=${"%.1f".format(avgRenderMs)}, " +
-                "maxRenderMs=$statsRenderTimeMaxMs"
+                "maxRenderMs=$statsRenderTimeMaxMs, droppedBackpressure=$statsBackpressureDroppedFrames"
         )
 
         statsWindowStartMs = nowMs
@@ -1321,6 +1336,7 @@ class VideoRecorder(
         statsRenderedFrames = 0
         statsRenderTimeTotalMs = 0L
         statsRenderTimeMaxMs = 0L
+        statsBackpressureDroppedFrames = 0
     }
 
     private fun startVideoDrain() {
