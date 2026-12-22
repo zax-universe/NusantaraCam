@@ -3,7 +3,6 @@ package com.hinnka.mycamera.frame
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
-import android.graphics.BlendMode
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
@@ -123,7 +122,7 @@ internal object FrameLiquidGlass {
                                     strokeWidth = ceil(minOf(.5f * unitScale, minOf(panel.width(), panel.height()) / 2f)) * 2f
                                     maskFilter = BlurMaskFilter(.25f * unitScale, BlurMaskFilter.Blur.NORMAL)
                                     alpha = 128
-                                    blendMode = BlendMode.PLUS
+                                    com.hinnka.mycamera.utils.BlendCompat.applyAdd(this)
                                 }
                                 drawPath(outline, rimPaint)
                             }

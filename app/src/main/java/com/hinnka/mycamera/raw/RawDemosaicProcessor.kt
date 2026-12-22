@@ -4,7 +4,6 @@ import android.content.Context
 import com.hinnka.mycamera.raw.fotufilm.FotufilmDocument
 import com.hinnka.mycamera.raw.fotufilm.FotufilmRuntime
 import android.graphics.Bitmap
-import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -4102,7 +4101,7 @@ class RawDemosaicProcessor {
         val hdrCanvas = hdrBitmap?.let(::Canvas)
         val copyPaint = Paint().apply {
             isFilterBitmap = false
-            blendMode = BlendMode.SRC
+            com.hinnka.mycamera.utils.BlendCompat.applySrc(this)
         }
         val maximumOutputWidth = config.tiles.maxOf { config.outputGeometry.scaleRegion(it.outputCore).width }
         val maximumOutputHeight = config.tiles.maxOf { config.outputGeometry.scaleRegion(it.outputCore).height }

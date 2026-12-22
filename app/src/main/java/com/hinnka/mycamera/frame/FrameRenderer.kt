@@ -2,6 +2,7 @@ package com.hinnka.mycamera.frame
 
 import android.content.Context
 import android.graphics.*
+import com.hinnka.mycamera.utils.BlendCompat
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import androidx.annotation.RequiresApi
@@ -43,10 +44,10 @@ class FrameRenderer(
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val photoShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val photoClipPath = Path()
-    private val emptyPhotoPaint = Paint().apply { blendMode = BlendMode.CLEAR }
+    private val emptyPhotoPaint = Paint().apply { BlendCompat.applyClear(this) }
     // ALPHA_8 stores gain samples in alpha; they are data, not coverage to blend over the fill.
     private val gainmapPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-        blendMode = BlendMode.SRC
+        BlendCompat.applySrc(this)
     }
 
     private data class FrameGeometry(
@@ -490,7 +491,7 @@ class FrameRenderer(
             val designHeight = geometry.outputHeight
             val neutralPaint = Paint().apply {
                 color = neutralColor
-                blendMode = BlendMode.SRC
+                BlendCompat.applySrc(this)
                 isAntiAlias = layout.effectiveBackgroundType == FrameBackgroundType.LIQUID_GLASS
             }
             val bounds = RectF(
