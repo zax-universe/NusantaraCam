@@ -277,6 +277,7 @@ class VideoRecorder(
         requestedInputMode = if (enhancedStabilization) VideoInputMode.YUV else inputMode
         requestedEnhancedStabilization = enhancedStabilization
         requestedCinematic = cinematic
+        requestedCinematicConfig = cinematicConfig
         requestedEnhancedStabilizationStrength =
             normalizeStabilizationStrength(enhancedStabilizationStrength)
         requestedEnhancedStabilizationLookahead =
@@ -450,7 +451,7 @@ class VideoRecorder(
             enhancedStabilizationEnabled = requestedEnhancedStabilization,
             enhancedStabilizationStrength = requestedEnhancedStabilizationStrength,
             enhancedStabilizationLookahead = requestedEnhancedStabilizationLookahead,
-            cinematicConfig = cinematicConfig ?: requestedCinematicConfig,
+            cinematicConfig = requestedCinematicConfig,
             isFrameOpticallyInverted = isFrameOpticallyInverted,
             cinematic = requestedCinematic,
         )
