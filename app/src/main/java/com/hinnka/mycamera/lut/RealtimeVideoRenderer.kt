@@ -268,8 +268,9 @@ class RealtimeVideoRenderer(
                     // through to LIGHT and silently disabled gyro on capable devices).
                     // Build the adaptive analysis ladder from the initial size (480 -> 320 -> 240 -> 160).
                     val initialLongEdge = cinematicConfig.analysisLongEdge
-                    cinematicAnalysisLadder = (intArrayOf(480, 320, 240, 160).filter { it <= initialLongEdge } +
-                        intArrayOf(initialLongEdge)).distinct().sortedDescending().toIntArray()
+                    cinematicAnalysisLadder =
+                        (listOf(480, 320, 240, 160).filter { it <= initialLongEdge } + listOf(initialLongEdge))
+                            .distinct().sortedDescending().toIntArray()
                     cinematicLongEdge = initialLongEdge
                     cinematicConfigured = configureCinematicEngine()
                     // Gyro fusion: start whenever the engine is configured and sensors exist,
