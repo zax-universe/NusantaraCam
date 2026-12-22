@@ -289,6 +289,7 @@ add_library(my-native-lib SHARED
     jpeg_r_encoder.cpp
     video_stab/video_motion_core.cpp
     video_stab/video_motion_jni.cpp
+    cinematic_stabilizer_jni.cpp
     yuv_utils.cpp
     lut_processor.cpp
     dcp_parser.cpp

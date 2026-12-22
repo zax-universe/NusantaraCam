@@ -29,6 +29,7 @@
     <string name="capture_mode_photo">照片</string>
     <string name="capture_mode_portrait">人像</string>
     <string name="capture_mode_video">影片</string>
+    <string name="capture_mode_cinematic">电影</string>
 
     <!-- Exposure Controls -->
 
@@ -1542,4 +1543,9 @@
     <string name="log_close">關閉</string>
     <string name="log_empty">暫無日誌記錄</string>
     <string name="log_empty_hint">應用程式執行時的日誌將顯示在這裡</string>
+    <string name="cinematic_stabilization_label">电影稳定</string>
+    <string name="cinematic_stabilization_off">关</string>
+    <string name="cinematic_stabilization_low">低</string>
+    <string name="cinematic_stabilization_high">高</string>
+    <string name="cinematic_mode_hint">软件稳定已启用</string>
 </resources>

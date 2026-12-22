@@ -370,6 +370,7 @@
     <string name="capture_mode_photo">写真</string>
     <string name="capture_mode_portrait">ポートレート</string>
     <string name="capture_mode_video">動画</string>
+    <string name="capture_mode_cinematic">シネマティック</string>
     <string name="camera_focus_auto">オート</string>
     <string name="settings_top_sheet_aspect_ratios_summary">表示中： %1$s</string>
     <string name="settings_custom_aspect_ratio">カスタムアスペクト比</string>
@@ -1419,4 +1420,9 @@
     <string name="quick_settings_presets">プリセット</string>
     <string name="settings_classic_viewfinder_rounded_corners">ファインダーの角丸</string>
     <string name="settings_classic_viewfinder_rounded_corners_description">クラシックUIでファインダーに角丸を適用します</string>
+    <string name="cinematic_stabilization_label">Cinematic stabilization</string>
+    <string name="cinematic_stabilization_off">Off</string>
+    <string name="cinematic_stabilization_low">Low</string>
+    <string name="cinematic_stabilization_high">High</string>
+    <string name="cinematic_mode_hint">Software stabilization active</string>
 </resources>

@@ -30,6 +30,7 @@
     <string name="capture_mode_photo">Foto</string>
     <string name="capture_mode_portrait">Retrato</string>
     <string name="capture_mode_video">Vídeo</string>
+    <string name="capture_mode_cinematic">Cinemático</string>
 
     <!-- Exposure Controls -->
     <string name="camera_white_balance_auto">Auto</string>
@@ -1590,4 +1591,9 @@
     <string name="quick_settings_presets">Ajustes</string>
     <string name="settings_classic_viewfinder_rounded_corners">Esquinas redondeadas del visor</string>
     <string name="settings_classic_viewfinder_rounded_corners_description">Aplica esquinas redondeadas al visor en la interfaz clásica</string>
+    <string name="cinematic_stabilization_label">Cinematic stabilization</string>
+    <string name="cinematic_stabilization_off">Off</string>
+    <string name="cinematic_stabilization_low">Low</string>
+    <string name="cinematic_stabilization_high">High</string>
+    <string name="cinematic_mode_hint">Software stabilization active</string>
 </resources>

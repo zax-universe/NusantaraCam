@@ -31,6 +31,7 @@
     <string name="camera_live_photo_recorder_not_ready">动态照片仍在准备中，本次已保存为普通照片。</string>
     <string name="capture_mode_portrait">人像</string>
     <string name="capture_mode_video">视频</string>
+    <string name="capture_mode_cinematic">电影</string>
 
     <!-- Exposure Controls -->
 
@@ -1627,4 +1628,9 @@
     <string name="log_close">关闭</string>
     <string name="log_empty">暂无日志记录</string>
     <string name="log_empty_hint">应用运行时的日志将显示在这里</string>
+    <string name="cinematic_stabilization_label">电影稳定</string>
+    <string name="cinematic_stabilization_off">关</string>
+    <string name="cinematic_stabilization_low">低</string>
+    <string name="cinematic_stabilization_high">高</string>
+    <string name="cinematic_mode_hint">软件稳定已启用</string>
 </resources>

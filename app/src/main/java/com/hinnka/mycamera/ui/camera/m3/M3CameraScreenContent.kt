@@ -865,6 +865,8 @@ internal fun M3CameraLayout(
         photoPreviewStabilizationEnabled = state.isPhotoPreviewStabilizationEnabled,
         photoPreviewStabilizationAvailable = !state.ultraHighResolutionEnabled &&
             viewModel.realtimeStabilizationCoordinator.isCurrentCameraSupported,
+        cinematicModeActive = state.captureMode == CaptureMode.CINEMATIC,
+        cinematicStabilizationStrength = state.videoConfig.cinematicStabilizationStrength,
         showHistogram = showHistogram,
         showGrid = state.showGrid,
         gridStyle = state.gridStyle,
@@ -888,6 +890,7 @@ internal fun M3CameraLayout(
     )
     val quickSettingsActions = remember(viewModel) {
         M3QuickSettingsActions(
+            onCinematicStabilizationStrengthChange = viewModel::setCinematicStabilizationStrength,
             onDismiss = { onActivePanelChange(ActivePanel.NONE) },
             onAspectRatioChange = onAspectRatioChange,
             onVideoAspectRatioChange = onVideoAspectRatioChange,

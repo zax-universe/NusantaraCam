@@ -40,6 +40,7 @@
     <string name="settings_live_flash_duration_value">%1$d ms</string>
     <string name="capture_mode_portrait">Portrait</string>
     <string name="capture_mode_video">Video</string>
+    <string name="capture_mode_cinematic">Sinematik</string>
 
     <!-- Exposure Controls -->
     <string name="camera_parameter_exposure" translatable="false">EV</string>
@@ -1692,4 +1693,9 @@
     <string name="quick_settings_presets">Presets</string>
     <string name="settings_classic_viewfinder_rounded_corners">Rounded Viewfinder Corners</string>
     <string name="settings_classic_viewfinder_rounded_corners_description">Apply rounded corners to the viewfinder in Classic UI</string>
+    <string name="cinematic_stabilization_label">Stabilisasi Sinematik</string>
+    <string name="cinematic_stabilization_off">Mati</string>
+    <string name="cinematic_stabilization_low">Rendah</string>
+    <string name="cinematic_stabilization_high">Tinggi</string>
+    <string name="cinematic_mode_hint">Stabilisasi perangkat lunak aktif</string>
 </resources>

@@ -359,6 +359,7 @@ internal fun M3CaptureDock(
                 key(showUltraHighResolution) {
                     M3CaptureModeSwitcher(
                         shootingMode = when {
+                            state.captureMode == CaptureMode.CINEMATIC -> CameraShootingMode.CINEMATIC
                             state.captureMode == CaptureMode.VIDEO -> CameraShootingMode.VIDEO
                             state.captureMode == CaptureMode.PORTRAIT && CaptureMode.PORTRAIT.isAvailable ->
                                 CameraShootingMode.PORTRAIT
@@ -618,7 +619,7 @@ internal fun M3CaptureButton(
     val progressColor = colorScheme.primary
     val showMultipleExposureProgress = captureMode.isPhoto && multipleExposureEnabled
     val showCaptureProgress = captureMode.isPhoto && isCapturing
-    val showVideoProcessingProgress = captureMode == CaptureMode.VIDEO && isVideoProcessing
+    val showVideoProcessingProgress = captureMode.isVideoLike && isVideoProcessing
     val showActivityProgress = showCaptureProgress || showVideoProcessingProgress
     val progressRingCount = (if (showMultipleExposureProgress) 1 else 0) +
         (if (showActivityProgress) 1 else 0)
@@ -678,7 +679,7 @@ internal fun M3CaptureButton(
         photoCaptureProgress.takeIf { isCapturing && captureMode.isPhoto }
     )
     val currentDisabled by rememberUpdatedState(
-        isCapturing || isVideoProcessing || (captureMode == CaptureMode.VIDEO && isVideoRecording)
+        isCapturing || isVideoProcessing || (captureMode.isVideoLike && isVideoRecording)
     )
 
     // Monochrome M3 camera accent hierarchy, all white/neutral:
@@ -687,10 +688,10 @@ internal fun M3CaptureButton(
     // 3. Bottom mode active pill: neutral tonal `secondaryContainer`
     val outerRingColor by animateColorAsState(
         targetValue = when {
-            captureMode == CaptureMode.VIDEO && isVideoRecording -> {
+            captureMode.isVideoLike && isVideoRecording -> {
                 if (isPaused) colorScheme.onSurfaceVariant else colorScheme.error.copy(alpha = pulseAlpha)
             }
-            captureMode == CaptureMode.VIDEO -> colorScheme.error
+            captureMode.isVideoLike -> colorScheme.error
             else -> colorScheme.primary
         },
         animationSpec = M3Motion.fastEffects(),
@@ -699,7 +700,7 @@ internal fun M3CaptureButton(
 
     val centerPadding by animateDpAsState(
         targetValue = when {
-            captureMode == CaptureMode.VIDEO && isVideoRecording -> 20.dp
+            captureMode.isVideoLike && isVideoRecording -> 20.dp
             progressRingCount > 0 -> CaptureProgressRingDefaults.contentPadding(progressRingCount) + 2.dp
             else -> 5.5.dp
         },
@@ -707,16 +708,16 @@ internal fun M3CaptureButton(
         label = "m3CenterPadding"
     )
     val centerCorner by animateDpAsState(
-        targetValue = if (captureMode == CaptureMode.VIDEO && isVideoRecording) 10.dp else 36.dp,
+        targetValue = if (captureMode.isVideoLike && isVideoRecording) 10.dp else 36.dp,
         animationSpec = M3Motion.dpFastSpatial(),
         label = "m3CenterCorner"
     )
 
-    val useCustomAppearance = captureMode != CaptureMode.VIDEO
+    val useCustomAppearance = !captureMode.isVideoLike
     val hasCustomImage = useCustomAppearance && customStyle == CaptureButtonStyle.IMAGE && customImage != null
     val innerColor by animateColorAsState(
         targetValue = when {
-            captureMode == CaptureMode.VIDEO -> M3VideoRecordAccent
+            captureMode.isVideoLike -> M3VideoRecordAccent
             useCustomAppearance && customStyle == CaptureButtonStyle.COLOR -> Color(customColor)
             else -> colorScheme.expressiveVividAccent
         },
@@ -726,7 +727,7 @@ internal fun M3CaptureButton(
 
     // Base -45° places the twin Photon nodes on the top-right / bottom-left optical diagonal
     val orbitAngleDegrees = -45f + pressOrbitSweep +
-        if (captureMode == CaptureMode.VIDEO && isVideoRecording && !isPaused) recordingOrbitRotation else 0f
+        if (captureMode.isVideoLike && isVideoRecording && !isPaused) recordingOrbitRotation else 0f
 
     // Clean transparent breathing gap between the orbital ring and the pure circular core
     Box(

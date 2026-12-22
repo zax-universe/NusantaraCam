@@ -99,7 +99,7 @@ internal fun M3CameraTopBar(
     modifier: Modifier = Modifier
 ) {
     val spacedModifier = modifier.padding(top = M3TopBarTopSpacing)
-    if (captureMode == CaptureMode.VIDEO) {
+    if (captureMode.isVideoLike) {
         M3VideoTopBar(
             isRecording = isRecording,
             recordingElapsedMs = recordingElapsedMs,

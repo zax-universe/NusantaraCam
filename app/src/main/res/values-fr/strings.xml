@@ -518,6 +518,7 @@
     <string name="capture_mode_photo">Photo</string>
     <string name="capture_mode_portrait">Portrait</string>
     <string name="capture_mode_video">Vidéo</string>
+    <string name="capture_mode_cinematic">Cinématique</string>
     <string name="camera_focus_auto">AUTO</string>
     <string name="camera_hyperfocal_label">HYP</string>
     <string name="camera_hyperfocal_distance_meters">%.1f m</string>
@@ -1562,4 +1563,9 @@
     <string name="quick_settings_presets">Préréglages</string>
     <string name="settings_classic_viewfinder_rounded_corners">Coins arrondis du viseur</string>
     <string name="settings_classic_viewfinder_rounded_corners_description">Applique des coins arrondis au viseur dans l’interface classique</string>
+    <string name="cinematic_stabilization_label">Cinematic stabilization</string>
+    <string name="cinematic_stabilization_off">Off</string>
+    <string name="cinematic_stabilization_low">Low</string>
+    <string name="cinematic_stabilization_high">High</string>
+    <string name="cinematic_mode_hint">Software stabilization active</string>
 </resources>

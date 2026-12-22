@@ -29,6 +29,7 @@
     <string name="capture_mode_photo">ภาพถ่าย</string>
     <string name="capture_mode_portrait">ภาพบุคคล</string>
     <string name="capture_mode_video">วิดีโอ</string>
+    <string name="capture_mode_cinematic">Cinemático</string>
 
     <!-- Exposure Controls -->
 
@@ -1205,4 +1206,9 @@
     <string name="quick_settings_presets">พรีเซ็ต</string>
     <string name="settings_classic_viewfinder_rounded_corners">มุมโค้งมนของช่องมองภาพ</string>
     <string name="settings_classic_viewfinder_rounded_corners_description">ใช้มุมโค้งมนกับช่องมองภาพในอินเทอร์เฟซแบบคลาสสิก</string>
+    <string name="cinematic_stabilization_label">Cinematic stabilization</string>
+    <string name="cinematic_stabilization_off">Off</string>
+    <string name="cinematic_stabilization_low">Low</string>
+    <string name="cinematic_stabilization_high">High</string>
+    <string name="cinematic_mode_hint">Software stabilization active</string>
 </resources>

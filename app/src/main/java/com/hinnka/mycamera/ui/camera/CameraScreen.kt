@@ -150,6 +150,7 @@ enum class ActivePanel {
 internal enum class CameraShootingMode {
     PROFESSIONAL,
     VIDEO,
+    CINEMATIC,
     PHOTO,
     PORTRAIT,
     ULTRA_HIGH_RESOLUTION
@@ -429,7 +430,7 @@ fun CameraScreen(
     var showParameterRuler by remember(state.captureMode, state.useRaw, state.ultraHighResolutionEnabled) {
         mutableStateOf(false)
     }
-    val isProShootingMode = state.captureMode != CaptureMode.VIDEO &&
+    val isProShootingMode = !state.captureMode.isVideoLike &&
         !(state.captureMode == CaptureMode.PORTRAIT && CaptureMode.PORTRAIT.isAvailable) &&
         !state.ultraHighResolutionEnabled &&
         state.isProfessionalMode
@@ -787,13 +788,15 @@ fun CameraScreen(
             CameraShootingMode.PHOTO -> CaptureMode.PHOTO
             CameraShootingMode.PORTRAIT -> CaptureMode.PORTRAIT
             CameraShootingMode.VIDEO -> CaptureMode.VIDEO
+            CameraShootingMode.CINEMATIC -> CaptureMode.CINEMATIC
         }
         val targetUseRaw = when (mode) {
             CameraShootingMode.PROFESSIONAL -> true
             CameraShootingMode.PHOTO,
             CameraShootingMode.PORTRAIT -> false
             CameraShootingMode.ULTRA_HIGH_RESOLUTION,
-            CameraShootingMode.VIDEO -> null
+            CameraShootingMode.VIDEO,
+            CameraShootingMode.CINEMATIC -> null
         }
         if (
             targetCaptureMode == state.captureMode &&
@@ -804,7 +807,7 @@ fun CameraScreen(
         }
 
         runPreviewTransition {
-            if (targetCaptureMode == CaptureMode.VIDEO && state.aspectRatio == AspectRatio.XPAN) {
+            if (targetCaptureMode.isVideoLike && state.aspectRatio == AspectRatio.XPAN) {
                 viewModel.setAspectRatio(AspectRatio.RATIO_4_3)
             }
             viewModel.setShootingMode(targetCaptureMode, targetUseRaw, ultraHighResolution = targetUltraHighResolution)
@@ -820,7 +823,7 @@ fun CameraScreen(
     }
 
     fun presetRequiresPreviewTransition(preset: CameraPreset?): Boolean {
-        if (state.captureMode == CaptureMode.VIDEO) return false
+        if (state.captureMode.isVideoLike) return false
         val targetAspectRatio = presetTargetAspectRatio(preset)
         return targetAspectRatio != state.aspectRatio
     }
@@ -877,7 +880,7 @@ fun CameraScreen(
     ) {
         val canRevealInitialPreview =
             canStartShutterAnimation ||
-                state.captureMode == CaptureMode.VIDEO
+                state.captureMode.isVideoLike
         if (hasPlayedInitialPreviewTransition || !state.isPreviewActive || !canRevealInitialPreview) return@LaunchedEffect
         previewTransitionActive = true
         delay(InitialPreviewTransitionDelayMillis)
@@ -1009,8 +1012,8 @@ fun CameraScreen(
 
         val backgroundPainter = rememberBackgroundPainter(viewModel)
 
-        val isVideoMode = state.captureMode == CaptureMode.VIDEO
-        val isPhotoStyleMode = state.captureMode != CaptureMode.VIDEO
+        val isVideoMode = state.captureMode.isVideoLike
+        val isPhotoStyleMode = !state.captureMode.isVideoLike
         val onParameterClick: (CameraParameter) -> Unit = { parameter ->
             val wasSelected = selectedParameter == parameter
             selectedParameter = parameter
@@ -2719,6 +2722,7 @@ private fun Controls(
                 key(showUltraHighResolution) {
                     CaptureModeSwitcher(
                         shootingMode = when {
+                            state.captureMode == CaptureMode.CINEMATIC -> CameraShootingMode.CINEMATIC
                             state.captureMode == CaptureMode.VIDEO -> CameraShootingMode.VIDEO
                             state.captureMode == CaptureMode.PORTRAIT && CaptureMode.PORTRAIT.isAvailable ->
                                 CameraShootingMode.PORTRAIT
@@ -2858,7 +2862,7 @@ fun CaptureButton(
     val progressColor = AccentColor
     val showMultipleExposureProgress = captureMode.isPhoto && multipleExposureEnabled
     val showCaptureProgress = captureMode.isPhoto && isCapturing
-    val showVideoProcessingProgress = captureMode == CaptureMode.VIDEO && isVideoProcessing
+    val showVideoProcessingProgress = captureMode.isVideoLike && isVideoProcessing
     val showActivityProgress = showCaptureProgress || showVideoProcessingProgress
     val progressRingCount = (if (showMultipleExposureProgress) 1 else 0) +
         (if (showActivityProgress) 1 else 0)
@@ -2900,7 +2904,7 @@ fun CaptureButton(
     val currentDisabled by rememberUpdatedState(
         isCapturing ||
             isVideoProcessing ||
-            (captureMode == CaptureMode.VIDEO && isVideoRecording)
+            (captureMode.isVideoLike && isVideoRecording)
     )
 
     PhysicalButton(
@@ -2941,9 +2945,9 @@ fun CaptureButton(
         contentAlignment = Alignment.Center
     ) {
         val ringColor = when {
-            captureMode == CaptureMode.VIDEO && isVideoProcessing ->
+            captureMode.isVideoLike && isVideoProcessing ->
                 Color.White.copy(alpha = 0.5f)
-            captureMode == CaptureMode.VIDEO && isVideoRecording -> {
+            captureMode.isVideoLike && isVideoRecording -> {
                 if (isPaused) Color.White.copy(alpha = 0.8f)
                 else Color.Red.copy(alpha = pulseAlpha)
             }
@@ -2963,7 +2967,7 @@ fun CaptureButton(
         // Center shutter surface
         val centerPadding by animateDpAsState(
             targetValue = when {
-                captureMode == CaptureMode.VIDEO && isVideoRecording -> 19.dp
+                captureMode.isVideoLike && isVideoRecording -> 19.dp
                 progressRingCount > 0 -> CaptureProgressRingDefaults.contentPadding(progressRingCount)
                 else -> 2.dp
             },
@@ -2971,11 +2975,11 @@ fun CaptureButton(
             label = "centerPadding"
         )
         val centerCorner by animateDpAsState(
-            targetValue = if (captureMode == CaptureMode.VIDEO && isVideoRecording) 8.dp else 36.dp,
+            targetValue = if (captureMode.isVideoLike && isVideoRecording) 8.dp else 36.dp,
             label = "centerCorner"
         )
         val defaultCenterBackground = when {
-            captureMode == CaptureMode.VIDEO -> {
+            captureMode.isVideoLike -> {
                 Modifier.background(
                     Brush.verticalGradient(
                         colors = listOf(
@@ -2997,7 +3001,7 @@ fun CaptureButton(
                 )
             }
         }
-        val useCustomAppearance = captureMode != CaptureMode.VIDEO
+        val useCustomAppearance = !captureMode.isVideoLike
         val centerBackgroundModifier = when {
             useCustomAppearance && customStyle == CaptureButtonStyle.COLOR ->
                 Modifier.background(Color(customColor))
@@ -3215,6 +3219,7 @@ internal val CameraShootingMode.labelRes: Int
         CameraShootingMode.PORTRAIT -> R.string.capture_mode_portrait
         CameraShootingMode.ULTRA_HIGH_RESOLUTION -> R.string.capture_mode_ultra_high_resolution
         CameraShootingMode.VIDEO -> R.string.capture_mode_video
+        CameraShootingMode.CINEMATIC -> R.string.capture_mode_cinematic
     }
 
 @Composable

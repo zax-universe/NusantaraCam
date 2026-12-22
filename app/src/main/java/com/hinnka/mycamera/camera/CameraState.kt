@@ -573,7 +573,7 @@ data class CameraState(
     fun getManualShutterSpeedRange(): Range<Long> {
         val sensorRange = getShutterSpeedRange()
         val upper = when (captureMode) {
-            CaptureMode.VIDEO -> sensorRange.upper.coerceAtMost(MAX_VIDEO_MANUAL_SHUTTER_SPEED_NS)
+            CaptureMode.VIDEO, CaptureMode.CINEMATIC -> sensorRange.upper.coerceAtMost(MAX_VIDEO_MANUAL_SHUTTER_SPEED_NS)
             CaptureMode.PHOTO, CaptureMode.PORTRAIT -> sensorRange.upper
         }.coerceAtLeast(sensorRange.lower)
         return Range(sensorRange.lower, upper)
@@ -581,7 +581,7 @@ data class CameraState(
 
     fun getPreviewExposureTimeLimitNs(): Long {
         return when (captureMode) {
-            CaptureMode.VIDEO -> MAX_VIDEO_MANUAL_SHUTTER_SPEED_NS
+            CaptureMode.VIDEO, CaptureMode.CINEMATIC -> MAX_VIDEO_MANUAL_SHUTTER_SPEED_NS
             CaptureMode.PHOTO, CaptureMode.PORTRAIT -> MAX_PHOTO_PREVIEW_SHUTTER_SPEED_NS
         }
     }
@@ -627,7 +627,7 @@ data class CameraState(
     fun getPreviewAspectRatio(): Float {
         return when (captureMode) {
             CaptureMode.PHOTO, CaptureMode.PORTRAIT -> aspectRatio.getValue(isLandscape = false)
-            CaptureMode.VIDEO -> videoConfig.aspectRatio.getPortraitAspectRatio(
+            CaptureMode.VIDEO, CaptureMode.CINEMATIC -> videoConfig.aspectRatio.getPortraitAspectRatio(
                 videoCapabilities.openGatePortraitAspectRatio
             )
         }

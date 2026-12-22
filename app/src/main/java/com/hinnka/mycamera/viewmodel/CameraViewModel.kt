@@ -572,7 +572,7 @@ internal fun resolveLutIdForCaptureMode(
     captureMode: CaptureMode,
     defaultLutId: String?,
 ): String? {
-    val persistedLutId = if (captureMode == CaptureMode.VIDEO && separateVideoLutEnabled) {
+    val persistedLutId = if (captureMode.isVideoLike && separateVideoLutEnabled) {
         videoLutId ?: photoLutId
     } else {
         photoLutId
@@ -1044,7 +1044,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val targetUltraHighResolution = targetCaptureMode == CaptureMode.PHOTO &&
             (update.ultraHighResolution ?: currentState.ultraHighResolutionEnabled)
         val ultraModeWillChange = targetUltraHighResolution != currentState.ultraHighResolutionEnabled
-        val persistLutInVideoSlot = currentState.captureMode == CaptureMode.VIDEO && prefs.separateVideoLutEnabled
+        val persistLutInVideoSlot = currentState.captureMode.isVideoLike && prefs.separateVideoLutEnabled
         val targetAspectRatio = update.aspectRatio?.value
         val needsCameraReopen =
             targetAspectRatio != null && targetAspectRatio != currentState.aspectRatio ||
@@ -1102,7 +1102,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (captureModeWillChange) {
             if (targetCaptureMode == CaptureMode.PORTRAIT) syncVisibleZoomRatio()
-            if (targetCaptureMode == CaptureMode.VIDEO) {
+            if (targetCaptureMode.isVideoLike) {
                 // Photo mode disables the active Log profile without clearing the saved selection.
                 cameraController.setVideoLogProfile(prefs.videoLogProfile)
             }
@@ -1462,7 +1462,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     val selectableLutList: List<LutInfo>
         get() {
             val profile = state.value.videoConfig.logProfile
-            return if (state.value.captureMode == CaptureMode.VIDEO && profile.isEnabled) {
+            return if (state.value.captureMode.isVideoLike && profile.isEnabled) {
                 availableLutList.filter {
                     it.id == "none" || profile.matchesLut(it.inputCurve, it.inputColorSpace)
                 }
@@ -2331,7 +2331,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         // 监听相机状态，用于同步预览渲染参数
         viewModelScope.launch {
             state.collect { currentState ->
-                if (currentState.captureMode == CaptureMode.VIDEO) {
+                if (currentState.captureMode.isVideoLike) {
                     validateAndCancelNonMatchingVideoLut(currentState.videoConfig.logProfile)
                 }
                 glSurfaceView?.let { view ->
@@ -3347,7 +3347,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun capture() {
-        if (state.value.captureMode == CaptureMode.VIDEO) {
+        if (state.value.captureMode.isVideoLike) {
             if (state.value.videoRecordingState.isProcessing) {
                 return
             }
@@ -3598,7 +3598,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun captureVideoFrame() {
         val currentState = state.value
-        if (currentState.captureMode != CaptureMode.VIDEO || !currentState.videoRecordingState.isRecording) {
+        if (!currentState.captureMode.isVideoLike || !currentState.videoRecordingState.isRecording) {
             return
         }
 
@@ -3983,6 +3983,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setCinematicStabilizationStrength(strength: Float) {
+        val clamped = strength.coerceIn(0f, 1f)
+        cameraController.setCinematicStabilizationStrength(clamped)
+        viewModelScope.launch {
+            userPreferencesRepository.update { cinematicStabilizationStrength = clamped }
+        }
+    }
+
     fun setPhotoPreviewStabilizationEnabled(enabled: Boolean) {
         cameraController.setPhotoPreviewStabilizationEnabled(enabled)
         val resolvedEnabled = state.value.photoPreviewStabilizationEnabled
@@ -4291,7 +4299,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private fun canSelectLut(lutId: String): Boolean {
         val cameraState = state.value
         val profile = cameraState.videoConfig.logProfile
-        if (cameraState.captureMode != CaptureMode.VIDEO || !profile.isEnabled || lutId == "none") return true
+        if (!cameraState.captureMode.isVideoLike || !profile.isEnabled || lutId == "none") return true
         val info = contentRepository.lutManager.getLutInfo(lutId) ?: return true
         return profile.matchesLut(info.inputCurve, info.inputColorSpace)
     }
@@ -4323,7 +4331,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             cameraLookMutex.withLock {
                 val prefs = userPreferencesRepository.latest()
-                val activeVideoSlot = state.value.captureMode == CaptureMode.VIDEO && prefs.separateVideoLutEnabled
+                val activeVideoSlot = state.value.captureMode.isVideoLike && prefs.separateVideoLutEnabled
                 val useVideoSlot = videoSlot ?: activeVideoSlot
                 if (useVideoSlot == activeVideoSlot) {
                     if (videoSlot == null && !canSelectLut(selection.lutId)) return@withLock
@@ -4347,8 +4355,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     separateVideoLutEnabled = enabled
                     if (enabled && videoLutId == null) videoLutId = initialVideoLutId
                 }
-                if (state.value.captureMode == CaptureMode.VIDEO) {
-                    resolveLookForMode(userPreferencesRepository.latest(), CaptureMode.VIDEO)?.let(::applyLut)
+                if (state.value.captureMode.isVideoLike) {
+                    resolveLookForMode(userPreferencesRepository.latest(), state.value.captureMode)?.let(::applyLut)
                 }
             }
         }
@@ -4365,7 +4373,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             captureMode = mode,
             defaultLutId = lutManager.getAvailableLuts().firstOrNull { it.isDefault }?.id,
         ) ?: return null
-        val presetRecipe = if (mode == CaptureMode.VIDEO && preferences.separateVideoLutEnabled && videoLutId != null) {
+        val presetRecipe = if (mode.isVideoLike && preferences.separateVideoLutEnabled && videoLutId != null) {
             preferences.videoPresetRecipe
         } else if (photoLutId != null) {
             preferences.photoPresetRecipe
@@ -4383,7 +4391,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _lutLookSelection.value = selection
 
         val currentState = state.value
-        if (currentState.captureMode == CaptureMode.VIDEO && lutId != "none") {
+        if (currentState.captureMode.isVideoLike && lutId != "none") {
             validateAndCancelNonMatchingVideoLut(currentState.videoConfig.logProfile)
             if (lutLookSelection.value.lutId != lutId) return null
         }
@@ -4394,7 +4402,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             fun publishRecipe(recipe: ColorRecipeParams) {
                 val activeState = state.value
                 val profile = activeState.videoConfig.logProfile
-                if (activeState.captureMode == CaptureMode.VIDEO && profile.isEnabled && loadedLut != null &&
+                if (activeState.captureMode.isVideoLike && profile.isEnabled && loadedLut != null &&
                     !profile.matchesLut(loadedLut.curve, loadedLut.colorSpace)
                 ) {
                     PLog.d(TAG, "Deselecting newly selected LUT [${loadedLut.title}] because it does not match video log profile [${profile.name}] colorSpace/curve")

@@ -158,6 +158,7 @@ class VideoRecorder(
     private var requestedEnhancedStabilization = false
     private var requestedEnhancedStabilizationStrength = DEFAULT_VIDEO_STABILIZATION_STRENGTH
     private var requestedEnhancedStabilizationLookahead = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD
+    private var requestedCinematicConfig: com.hinnka.mycamera.cinematic.CinematicEngineConfig? = null
     private var cameraInputStarted = false
     private var requestedCameraTimestampSource = CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_UNKNOWN
     private var requestedSensorOrientationDegrees = 0
@@ -247,6 +248,7 @@ class VideoRecorder(
         enhancedStabilization: Boolean = false,
         enhancedStabilizationStrength: Float = DEFAULT_VIDEO_STABILIZATION_STRENGTH,
         enhancedStabilizationLookahead: Int = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD,
+        cinematicConfig: com.hinnka.mycamera.cinematic.CinematicEngineConfig? = null,
         recordingPath: VideoRecordingPath = VideoRecordingPath.DCIM_PHOTON,
         recordingTreeUri: String? = null,
         isFrameOpticallyInverted: (Long) -> Boolean = { false },
@@ -444,6 +446,7 @@ class VideoRecorder(
             enhancedStabilizationEnabled = requestedEnhancedStabilization,
             enhancedStabilizationStrength = requestedEnhancedStabilizationStrength,
             enhancedStabilizationLookahead = requestedEnhancedStabilizationLookahead,
+            cinematicConfig = requestedCinematicConfig,
             isFrameOpticallyInverted = isFrameOpticallyInverted,
         )
         renderer = realtimeRenderer

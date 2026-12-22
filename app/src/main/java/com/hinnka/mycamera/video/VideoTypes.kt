@@ -21,10 +21,14 @@ enum class VideoStabilizationMode(val displayName: String) {
 enum class CaptureMode(val isAvailable: Boolean = true) {
     PHOTO,
     VIDEO,
+    CINEMATIC,
     PORTRAIT(isAvailable = false);
 
     val isPhoto: Boolean
-        get() = this != VIDEO
+        get() = this == PHOTO || this == PORTRAIT
+
+    val isVideoLike: Boolean
+        get() = this == VIDEO || this == CINEMATIC
 }
 
 enum class VideoAspectRatio {
@@ -152,6 +156,7 @@ data class VideoConfig(
     val stabilizationMode: VideoStabilizationMode = VideoStabilizationMode.OIS,
     val enhancedStabilizationStrength: Float = DEFAULT_VIDEO_STABILIZATION_STRENGTH,
     val enhancedStabilizationLookahead: Int = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD,
+    val cinematicStabilizationStrength: Float = 1f,
     val torchEnabled: Boolean = false,
     val lensLockEnabled: Boolean = false,
     val whiteBalanceLockEnabled: Boolean = false
@@ -178,11 +183,11 @@ data class VideoConfig(
     }
 
     fun shouldLockLens(captureMode: CaptureMode, isRecording: Boolean): Boolean {
-        return lensLockEnabled && captureMode == CaptureMode.VIDEO && isRecording
+        return lensLockEnabled && captureMode.isVideoLike && isRecording
     }
 
     fun shouldLockWhiteBalance(captureMode: CaptureMode, isRecording: Boolean): Boolean {
-        return whiteBalanceLockEnabled && captureMode == CaptureMode.VIDEO && isRecording
+        return whiteBalanceLockEnabled && captureMode.isVideoLike && isRecording
     }
 }
 

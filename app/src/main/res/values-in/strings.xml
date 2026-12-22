@@ -613,6 +613,7 @@
     <string name="settings_live_flash_duration_description">Durasi pulsa dasar D dalam milidetik (150–1500 ms).</string>
     <string name="settings_live_flash_duration_value">%1$d ms</string>
     <string name="capture_mode_video">Video</string>
+    <string name="capture_mode_cinematic">Sinematik</string>
     <string name="camera_focus_auto">OTOMATIS</string>
     <string name="camera_hyperfocal_label">HYP</string>
     <string name="camera_hyperfocal_distance_meters">%.1fm</string>
@@ -1636,4 +1637,9 @@
     <string name="settings_video_input_yuv">Pemrosesan Aplikasi</string>
     <string name="settings_video_nr_yuv_description">Pemrosesan Aplikasi tidak mendukung pengurangan noise kualitas Tinggi. Mode Cepat dipakai sebagai gantinya saat Tinggi dipilih.</string>
     <string name="settings_oppo_super_stabilization_yuv_disabled">Tidak tersedia dengan pemrosesan Aplikasi. Ganti ke pemrosesan Sistem untuk memakai Ultra Steady.</string>
-    </resources>
+        <string name="cinematic_stabilization_label">Stabilisasi Sinematik</string>
+    <string name="cinematic_stabilization_off">Mati</string>
+    <string name="cinematic_stabilization_low">Rendah</string>
+    <string name="cinematic_stabilization_high">Tinggi</string>
+    <string name="cinematic_mode_hint">Stabilisasi perangkat lunak aktif</string>
+</resources>

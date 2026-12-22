@@ -58,6 +58,7 @@ class RealtimeVideoRenderer(
     private val enhancedStabilizationLookahead: Int = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD,
     private val inputMode: VideoInputMode = VideoInputMode.YUV,
     private val sharedEisRgbFrames: SharedEisRgbFrameChannel? = null,
+    private val cinematicConfig: com.hinnka.mycamera.cinematic.CinematicEngineConfig? = null,
     private val isFrameOpticallyInverted: (Long) -> Boolean,
 ) {
     companion object {
@@ -96,6 +97,16 @@ class RealtimeVideoRenderer(
     private val timing = VideoRenderTiming.create("record")
     private val mgcEisRenderer = MgcEisRenderer(TAG, timing)
     private val previewYuvRenderer = PreviewYuvRenderer(TAG, timing)
+    private val cinematicStabilizer: com.hinnka.mycamera.cinematic.RealtimeCinematicStabilizer? =
+        if (cinematicConfig != null && cinematicConfig.strength != com.hinnka.mycamera.cinematic.CinematicStrength.OFF) {
+            com.hinnka.mycamera.cinematic.RealtimeCinematicStabilizer()
+        } else null
+    private var cinematicNativeHandle: Long = 0L
+    private val cinematicOut = FloatArray(7)
+    private var cinematicConfigured = false
+    private var cinematicLastTransform = com.hinnka.mycamera.cinematic.CinematicFrameTransform.DEFAULT
+    private var cinematicFrameCount = 0
+    private var cinematicDropToPassthrough = false
     private val filmGrainAmount: Float
         get() = layers.lastOrNull { it.params.filmGrain > 0.001f }?.params?.filmGrain ?: 0f
     private val finalFilmGrainEnabled: Boolean
@@ -219,6 +230,24 @@ class RealtimeVideoRenderer(
                 "Camera reported non-cardinal sensor orientation $sensorOrientationDegrees"
             }
             updateCameraTransformGeometry(mgcEisPresentationTransform.matrix)
+            if (cinematicStabilizer != null && cinematicConfig != null) {
+                val cap = com.hinnka.mycamera.cinematic.detectGpuCapability()
+                val cfg = cinematicConfig.copy(tier = cap.tier)
+                val longEdge = cfg.analysisLongEdge
+                val srcW = cameraInputSize.width
+                val srcH = cameraInputSize.height
+                val scale = minOf(1f, longEdge.toFloat() / maxOf(srcW, srcH).toFloat())
+                val aw = max(64, (srcW * scale).toInt())
+                val ah = max(64, (srcH * scale).toInt())
+                cinematicStabilizer.configure(cfg, aw, ah)
+                cinematicNativeHandle = com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeCreate(aw, ah)
+                cinematicConfigured = cinematicNativeHandle != 0L
+                PLog.i(TAG, "Cinematic stabilizer: tier=${cap.tier} gpu=${cap.renderer} analysis=${aw}x${ah} strength=${cfg.strength} native=$cinematicConfigured")
+                if (!cinematicConfigured) {
+                    PLog.w(TAG, "Cinematic native unavailable, passthrough")
+                    cinematicDropToPassthrough = true
+                }
+            }
         }
         if (enhancedStabilizationEnabled) {
             stabilizationSession = stabilizationCoordinator?.createSession(
@@ -313,16 +342,29 @@ class RealtimeVideoRenderer(
             sourceTextureId = timing.cpu("yuv.total") { previewYuvRenderer.render(image) }
             if (sourceTextureId == 0) return null
             timestampNs = image.timestamp
+            if (cinematicStabilizer != null && cinematicConfigured && !cinematicDropToPassthrough) {
+                val t = timing.cpu("cinematic.motion") { computeCinematicTransform(image) }
+                if (t.valid) cinematicLastTransform = t
+                sourceCropRect = cinematicLastTransform.cropRect
+            }
         }
         if (timestampNs <= 0L) return null
         val presentationTimeNs = mapPresentationTimeNs(timestampNs)
         if (presentationTimeNs <= 0L) return null
 
         // Resolve the direction of this camera frame after stabilization and shared RGB publishing.
-        val frameMvpMatrix = if (isFrameOpticallyInverted(timestampNs)) {
+        val baseMvp = if (isFrameOpticallyInverted(timestampNs)) {
             invertedFirstPassMvpMatrix
         } else {
             firstPassMvpMatrix
+        }
+        val frameMvpMatrix = if (cinematicLastTransform.valid) {
+            val m = FloatArray(16)
+            // clipMatrix * baseMvp (apply stabilization in clip space after base orientation)
+            android.opengl.Matrix.multiplyMM(m, 0, cinematicLastTransform.clipMatrix, 0, baseMvp, 0)
+            m
+        } else {
+            baseMvp
         }
 
         timing.gpu("color.draw") {
@@ -495,6 +537,45 @@ class RealtimeVideoRenderer(
         val error = GLES30.glGetError()
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         check(error == GLES30.GL_NO_ERROR) { "Realtime video post-process output glError=$error" }
+    }
+
+    private fun computeCinematicTransform(image: Image): com.hinnka.mycamera.cinematic.CinematicFrameTransform {
+        val stabilizer = cinematicStabilizer ?: return com.hinnka.mycamera.cinematic.CinematicFrameTransform.DEFAULT
+        val handle = cinematicNativeHandle
+        if (handle == 0L) return com.hinnka.mycamera.cinematic.CinematicFrameTransform.DEFAULT
+        return try {
+            val plane = image.planes[0]
+            val buffer = plane.buffer
+            val direct = if (buffer.isDirect) buffer else {
+                val dup = ByteBuffer.allocateDirect(buffer.remaining()).order(buffer.order())
+                dup.put(buffer.duplicate()); dup.flip(); dup
+            }
+            val bytesPerSample = if (image.format == 0x36 /*YCBCR_P010*/ ) 2 else 1
+            val offset = 0
+            val ok = com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeProcessFrame(
+                handle, direct, offset, image.width, image.height,
+                plane.rowStride, plane.pixelStride, bytesPerSample, cinematicOut
+            )
+            if (!ok) {
+                cinematicFrameCount++
+                maybeDowngradeCinematic()
+                return com.hinnka.mycamera.cinematic.CinematicFrameTransform.DEFAULT
+            }
+            cinematicFrameCount++
+            stabilizer.onMotion(cinematicOut[0], cinematicOut[1], cinematicOut[2], cinematicOut[3], cinematicOut[4])
+        } catch (e: Throwable) {
+            PLog.e(TAG, "Cinematic stabilizer frame failed, disabling", e)
+            cinematicDropToPassthrough = true
+            com.hinnka.mycamera.cinematic.CinematicFrameTransform.DEFAULT
+        }
+    }
+
+    private fun maybeDowngradeCinematic() {
+        // If we keep failing repeatedly, fallback to passthrough to protect recording.
+        if (cinematicFrameCount > 30 && !cinematicLastTransform.valid) {
+            PLog.w(TAG, "Cinematic stabilizer produced no valid transforms, passthrough")
+            cinematicDropToPassthrough = true
+        }
     }
 
     private fun renderMgcEisFrame(
@@ -1093,6 +1174,11 @@ class RealtimeVideoRenderer(
         stabilizationSession?.stop()
         stabilizationSession = null
         stabilizationSessionStarted = false
+        if (cinematicNativeHandle != 0L) {
+            runCatching { com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeRelease(cinematicNativeHandle) }
+            cinematicNativeHandle = 0L
+        }
+        cinematicStabilizer?.release()
         if (eglDisplay != EGL14.EGL_NO_DISPLAY &&
             eglContext != EGL14.EGL_NO_CONTEXT &&
             encoderEglSurface != EGL14.EGL_NO_SURFACE
