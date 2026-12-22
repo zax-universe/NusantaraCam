@@ -446,7 +446,7 @@ class VideoRecorder(
             enhancedStabilizationEnabled = requestedEnhancedStabilization,
             enhancedStabilizationStrength = requestedEnhancedStabilizationStrength,
             enhancedStabilizationLookahead = requestedEnhancedStabilizationLookahead,
-            cinematicConfig = requestedCinematicConfig,
+            cinematicConfig = cinematicConfig ?: requestedCinematicConfig,
             isFrameOpticallyInverted = isFrameOpticallyInverted,
         )
         renderer = realtimeRenderer
