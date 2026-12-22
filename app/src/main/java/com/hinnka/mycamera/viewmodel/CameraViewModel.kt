@@ -3991,6 +3991,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setCinematicHorizonLockEnabled(enabled: Boolean) {
+        cameraController.setCinematicHorizonLockEnabled(enabled)
+        viewModelScope.launch {
+            userPreferencesRepository.update { cinematicHorizonLockEnabled = enabled }
+        }
+    }
+
     fun setPhotoPreviewStabilizationEnabled(enabled: Boolean) {
         cameraController.setPhotoPreviewStabilizationEnabled(enabled)
         val resolvedEnabled = state.value.photoPreviewStabilizationEnabled

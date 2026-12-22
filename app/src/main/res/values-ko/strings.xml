@@ -590,4 +590,5 @@
     <string name="cinematic_stabilization_low">Low</string>
     <string name="cinematic_stabilization_high">High</string>
     <string name="cinematic_mode_hint">Software stabilization active</string>
+    <string name="cinematic_horizon_lock">수평 잠금</string>
 </resources>

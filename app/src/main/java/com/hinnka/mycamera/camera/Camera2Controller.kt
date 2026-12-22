@@ -8532,6 +8532,12 @@ class Camera2Controller(private val context: Context) {
         }
     }
 
+    fun setCinematicHorizonLockEnabled(enabled: Boolean) {
+        _state.update { current ->
+            current.copy(videoConfig = current.videoConfig.copy(cinematicHorizonLockEnabled = enabled))
+        }
+    }
+
     fun setMirrorFrontCameraEnabled(enabled: Boolean) {
         mirrorFrontCameraEnabled = enabled
     }
@@ -8616,6 +8622,9 @@ class Camera2Controller(private val context: Context) {
             com.hinnka.mycamera.cinematic.CinematicEngineConfig(
                 tier = com.hinnka.mycamera.cinematic.CinematicQualityTier.MEDIUM,
                 strength = softened,
+                horizonMode = if (_state.value.videoConfig.cinematicHorizonLockEnabled)
+                    com.hinnka.mycamera.cinematic.CinematicHorizonMode.ON
+                else com.hinnka.mycamera.cinematic.CinematicHorizonMode.OFF,
             )
         } else null
         val started = videoRecorder.startRecording(

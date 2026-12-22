@@ -2,10 +2,9 @@ package com.hinnka.mycamera.cinematic
 
 import android.opengl.Matrix
 import kotlin.math.abs
-import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 enum class CinematicQualityTier(val label: String) {
     LIGHT("Light"),
@@ -42,6 +41,16 @@ data class CinematicEngineConfig(
     },
     /** Deadband in analysis pixels; tiny motion below this is fully damped. */
     val deadbandPx: Float = 0.35f,
+    /** Lookahead frames (0 = no lookahead). Capped per tier. */
+    val lookaheadFrames: Int = when (tier) {
+        CinematicQualityTier.LIGHT -> 0
+        CinematicQualityTier.MEDIUM -> 1
+        CinematicQualityTier.FULL -> 2
+    },
+    /** Enable gyro fusion when sensor is available. */
+    val gyroFusionEnabled: Boolean = tier != CinematicQualityTier.LIGHT,
+    /** Horizon lock mode. */
+    val horizonMode: CinematicHorizonMode = CinematicHorizonMode.OFF,
 )
 
 data class CinematicFrameTransform(
@@ -51,6 +60,7 @@ data class CinematicFrameTransform(
     val cropRect: FloatArray = floatArrayOf(0f, 0f, 1f, 1f),
     val appliedCropFraction: Float = 0f,
     val valid: Boolean = false,
+    val source: Int = 0, // 0 visual, 1 gyro, 2 hybrid
 ) {
     companion object {
         val IDENTITY: FloatArray = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
@@ -68,7 +78,7 @@ interface CinematicStabilizer {
 
 /**
  * Realtime 4-DOF stabilizer: cumulative camera path + EMA smoothing + bounded correction.
- * Pure Kotlin, no allocations in steady state.
+ * Pure Kotlin, no allocations in steady state. Used as fallback/reference; primary path is native.
  */
 class RealtimeCinematicStabilizer : CinematicStabilizer {
     private var config = CinematicEngineConfig()
@@ -157,7 +167,9 @@ class RealtimeCinematicStabilizer : CinematicStabilizer {
         if (abs(cr - (smoothR - pathR) * config.strength.value) > 1e-4f) pathR += ((smoothR - pathR) * config.strength.value - cr) * 0.15f
         if (abs(cs - (smoothS - pathS) * config.strength.value) > 1e-4f) pathS += ((smoothS - pathS) * config.strength.value - cs) * 0.15f
 
-        val scale = (kotlin.math.exp(cs)).coerceIn(1f - maxCrop, 1f + maxCrop)
+        var scale = (exp(cs)).coerceIn(1f - maxCrop, 1f + maxCrop)
+        // Inscribed crop guarantee: never zoom out below 1.0 (would reveal borders)
+        scale = scale.coerceIn(1f, 1f + maxCrop)
 
         Matrix.setIdentityM(outMatrix, 0)
         // Apply in clip space: translate then rotate then scale around center.
@@ -180,6 +192,7 @@ class RealtimeCinematicStabilizer : CinematicStabilizer {
             cropRect = cropRect,
             appliedCropFraction = crop,
             valid = true,
+            source = 0,
         )
     }
 

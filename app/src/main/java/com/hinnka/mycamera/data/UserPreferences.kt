@@ -174,6 +174,7 @@ class UserPreferences internal constructor(
     var oppoSuperStabilizationEnabled by bool("oppo_super_stabilization_enabled", false)
     var photoPreviewStabilizationEnabled by bool("photo_preview_stabilization_enabled", false)
     var cinematicStabilizationStrength by float("cinematic_stabilization_strength", 1f)
+    var cinematicHorizonLockEnabled by bool("cinematic_horizon_lock_enabled", false)
     var rawCaptureFormat by enum("raw_capture_format", RawCaptureFormat.AUTO)
     var rawPreviewStream by enum("raw_preview_stream", RawPreviewStream.deviceDefault)
     var videoCodec by enum("video_codec", com.hinnka.mycamera.video.VideoCodec.H264)

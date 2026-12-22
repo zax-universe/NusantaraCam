@@ -1642,4 +1642,5 @@
     <string name="cinematic_stabilization_low">Rendah</string>
     <string name="cinematic_stabilization_high">Tinggi</string>
     <string name="cinematic_mode_hint">Stabilisasi perangkat lunak aktif</string>
+    <string name="cinematic_horizon_lock">Kunci Horizon</string>
 </resources>

@@ -157,6 +157,7 @@ data class VideoConfig(
     val enhancedStabilizationStrength: Float = DEFAULT_VIDEO_STABILIZATION_STRENGTH,
     val enhancedStabilizationLookahead: Int = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD,
     val cinematicStabilizationStrength: Float = 1f,
+    val cinematicHorizonLockEnabled: Boolean = false,
     val torchEnabled: Boolean = false,
     val lensLockEnabled: Boolean = false,
     val whiteBalanceLockEnabled: Boolean = false

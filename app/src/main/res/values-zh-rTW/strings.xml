@@ -1549,4 +1549,5 @@
     <string name="cinematic_stabilization_low">低</string>
     <string name="cinematic_stabilization_high">高</string>
     <string name="cinematic_mode_hint">软件稳定已启用</string>
+    <string name="cinematic_horizon_lock">水平鎖定</string>
 </resources>

@@ -138,6 +138,7 @@ internal data class M3QuickSettingsUiState(
     val photoPreviewStabilizationAvailable: Boolean,
     val cinematicModeActive: Boolean,
     val cinematicStabilizationStrength: Float,
+    val cinematicHorizonLockEnabled: Boolean,
     val showHistogram: Boolean,
     val showGrid: Boolean,
     val gridStyle: GridStyle,
@@ -174,6 +175,7 @@ internal class M3QuickSettingsActions(
     var onUltraHdrToggle: (Boolean) -> Unit,
     var onPhotoPreviewStabilizationChange: (Boolean) -> Unit,
     var onCinematicStabilizationStrengthChange: (Float) -> Unit,
+    var onCinematicHorizonLockEnabledChange: (Boolean) -> Unit,
     var onRawDcpChange: (String?) -> Unit,
     var onRawDcpIdsByLensChange: ((Map<String, String?>) -> Unit)?,
     var onRawHncsFilmCurveModeChange: (HncsFilmCurveMode) -> Unit,
@@ -544,6 +546,18 @@ private fun M3QuickSettingsSheetContent(
                     expandedId = expandedMenu,
                     onToggleExpand = onToggleExpand
                 )
+
+                if (uiState.cinematicModeActive) {
+                    M3QuickTileRow {
+                        M3ExpressiveToggleCard(
+                            title = stringResource(R.string.cinematic_horizon_lock),
+                            checked = uiState.cinematicHorizonLockEnabled,
+                            onCheckedChange = actions.onCinematicHorizonLockEnabledChange,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(modifier = Modifier.weight(1f))
+                    }
+                }
             }
 
             // Library Row + Expandable Sub-panel
