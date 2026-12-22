@@ -11,13 +11,8 @@ enum class CinematicHorizonMode(val label: String) {
 }
 
 object CinematicConfig {
-    val strengthPref = stringPreferencesKey("cinematic_stabilization_strength")
     val showIndicatorPref = booleanPreferencesKey("cinematic_show_indicator")
     val horizonPref = stringPreferencesKey("cinematic_horizon_mode")
-
-    fun strength(prefs: UserPreferences): CinematicStrength =
-        runCatching { CinematicStrength.valueOf(prefs.raw[strengthPref] ?: CinematicStrength.HIGH.name) }
-            .getOrDefault(CinematicStrength.HIGH)
 
     fun horizonMode(prefs: UserPreferences): CinematicHorizonMode =
         runCatching { CinematicHorizonMode.valueOf(prefs.raw[horizonPref] ?: CinematicHorizonMode.OFF.name) }

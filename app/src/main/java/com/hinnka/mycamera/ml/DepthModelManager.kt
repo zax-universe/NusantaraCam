@@ -63,6 +63,9 @@ object DepthModelManager {
     private const val DEPTH_PRO_2_PATH =
         "/Binjia/depth-pro-2-b-litert/resolve/" +
             "e0b8153f70a8e5053fa39659abe8b868c347fb95/depth_pro_2_b_504x896_fp16_weights.tflite"
+    /** Depth Anything V2 Small bundled in the APK as an offline fallback for the DA3 path. */
+    private const val BUNDLED_MODEL_ASSET_PATH = "ml_models/depth_anything_v2_small.tflite"
+    private const val DOWNLOAD_ATTEMPTS_PER_HOST = 2
 
     /** Identifies per-photo caches on the original DA3 path. */
     internal val OFFICIAL_MODEL_ID: Long = DepthModel.DEPTH_ANYTHING_V3.modelId
@@ -76,6 +79,25 @@ object DepthModelManager {
     )
     /** Holds the model id whose per-photo depth caches were last swept. */
     private const val DEPTH_CACHE_MARKER_FILE_NAME = "depth_cache_model"
+
+    /**
+     * The built-in model actually installed at each estimator model's path: the downloadable
+     * DA3 model by default, or the bundled Depth Anything V2 fallback installed offline.
+     */
+    private val installedVariant = ConcurrentHashMap<DepthModel.Estimator, DepthModel.BuiltIn>()
+
+    /** The variant of [model] actually installed (bundled V2 vs downloaded V3). */
+    internal fun activeVariant(model: DepthModel.Estimator): DepthModel = installedVariant[model] ?: model
+
+    /** Resolves the built-in variant a file belongs to by size (DA3 path hosts V3 or bundled V2). */
+    private fun variantForFile(file: File, model: DepthModel.Estimator): DepthModel.Estimator = when (model) {
+        DepthModel.DEPTH_ANYTHING_V3 -> when (file.length()) {
+            DepthModel.DEPTH_ANYTHING_V3.sizeBytes -> DepthModel.DEPTH_ANYTHING_V3
+            DepthModel.DEPTH_ANYTHING_V2_BUNDLED.sizeBytes -> DepthModel.DEPTH_ANYTHING_V2_BUNDLED
+            else -> model
+        }
+        else -> model
+    }
 
     private class Installation {
         val lock = Any()
@@ -113,7 +135,8 @@ object DepthModelManager {
     private val bundledModelState = MutableStateFlow<DepthModelDownloadState>(DepthModelDownloadState.Ready).asStateFlow()
 
     fun isDownloadAvailable(model: DepthModel): Boolean =
-        model is DepthModel.BuiltIn && (model != DepthModel.APPLE_DEPTH_PRO_2 || BuildConfig.FLAVOR != "google")
+        model is DepthModel.BuiltIn && model != DepthModel.DEPTH_ANYTHING_V2_BUNDLED &&
+            (model != DepthModel.APPLE_DEPTH_PRO_2 || BuildConfig.FLAVOR != "google")
 
     fun observe(context: Context, model: DepthModel = DepthModel.DEPTH_ANYTHING_V3): StateFlow<DepthModelDownloadState> {
         if (model !is DepthModel.Estimator) return bundledModelState
@@ -131,7 +154,10 @@ object DepthModelManager {
 
     /** Checks the size and header of the installed file without reading its contents. */
     fun installedModelFileOrNull(context: Context, model: DepthModel.Estimator = DepthModel.DEPTH_ANYTHING_V3): File? {
-        return modelFile(context.applicationContext, model).takeIf { hasModelHeader(it, model) }
+        // The DA3 path may host the bundled Depth Anything V2 fallback; accept either variant.
+        return modelFile(context.applicationContext, model).takeIf {
+            hasModelHeader(it, variantForFile(it, model))
+        }
     }
 
     internal suspend fun findVerifiedInstalledEstimator(
@@ -181,10 +207,14 @@ object DepthModelManager {
                 ?: throw IllegalStateException("Depth model $model is not installed")
             val stamp = modelFile.length() to modelFile.lastModified()
             if (installation.verifiedStamp == stamp) return modelFile
-            if (sha256(modelFile) != model.sha256) {
+            // The DA3 path can host the bundled V2 fallback; verify against that variant.
+            val effective = variantForFile(modelFile, model)
+            val expectedSha = (effective as? DepthModel.BuiltIn)?.sha256 ?: model.sha256
+            if (sha256(modelFile) != expectedSha) {
                 PLog.w(TAG, "Removing depth model $model after checksum verification failed")
                 modelFile.deleteIfExistsOrLog()
                 installation.verifiedStamp = null
+                installedVariant.remove(model)
                 installation.revision++
                 installation.mutableState.value = DepthModelDownloadState.Missing
                 if (model is DepthModel.Imported) {
@@ -192,6 +222,7 @@ object DepthModelManager {
                 }
                 throw IllegalStateException("The installed depth model failed verification")
             }
+            if (effective is DepthModel.BuiltIn) installedVariant[model] = effective
             installation.verifiedStamp = stamp
             return modelFile
         }
@@ -222,7 +253,8 @@ object DepthModelManager {
                     installation.mutableState.value = DepthModelDownloadState.Ready
                 } catch (e: Exception) {
                     PLog.w(TAG, "Failed to download or install depth model $model from ${source.host}", e)
-                    installation.mutableState.value = DepthModelDownloadState.Failed
+                    // Return to NEEDS_MODEL with a retry action instead of a dead-end Failed state.
+                    installation.mutableState.value = DepthModelDownloadState.Missing
                 }
             }
             installation.operationJob = newJob
@@ -423,7 +455,13 @@ object DepthModelManager {
                 return
             }
             if (model == DepthModel.DEPTH_ANYTHING_V3) removeLegacyModels(context)
-            installation.mutableState.value = if (installedModelFileOrNull(context, model) != null) {
+            var installed = installedModelFileOrNull(context, model) != null
+            // Offline fallback: if nothing is installed for the DA3 path, install the bundled
+            // Depth Anything V2 model from APK assets — no network required.
+            if (!installed && model == DepthModel.DEPTH_ANYTHING_V3) {
+                installed = installBundledDepthModel(context, installation)
+            }
+            installation.mutableState.value = if (installed) {
                 DepthModelDownloadState.Ready
             } else {
                 DepthModelDownloadState.Missing
@@ -432,6 +470,47 @@ object DepthModelManager {
         }
         if (model == DepthModel.DEPTH_ANYTHING_V3) {
             scope.launch { purgeForeignDepthCaches(context) }
+        }
+    }
+
+    /**
+     * Copies the bundled Depth Anything V2 Small asset to the DA3 installation path and marks
+     * it ready. Returns false (and leaves the state untouched) when the asset is unavailable.
+     */
+    private fun installBundledDepthModel(context: Context, installation: Installation): Boolean {
+        val directory = modelDirectory(context, DepthModel.DEPTH_ANYTHING_V3)
+        val part = File(directory, MODEL_PART_FILE_NAME)
+        return try {
+            if (!directory.isDirectory && !directory.mkdirs()) {
+                PLog.w(TAG, "Cannot create depth model directory: ${directory.absolutePath}")
+                return false
+            }
+            context.assets.open(BUNDLED_MODEL_ASSET_PATH).use { input ->
+                FileOutputStream(part).use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                }
+            }
+            if (!hasModelHeader(part, DepthModel.DEPTH_ANYTHING_V2_BUNDLED)) {
+                PLog.w(TAG, "Bundled depth model asset has an unexpected size or header")
+                part.delete()
+                return false
+            }
+            val destination = modelFile(context, DepthModel.DEPTH_ANYTHING_V3)
+            synchronized(installation.verificationLock) {
+                installAtomically(part, destination)
+                installation.verifiedStamp = destination.length() to destination.lastModified()
+                installedVariant[DepthModel.DEPTH_ANYTHING_V3] = DepthModel.DEPTH_ANYTHING_V2_BUNDLED
+                installation.revision++
+            }
+            installation.mutableState.value = DepthModelDownloadState.Ready
+            PLog.i(TAG, "Installed bundled Depth Anything V2 depth model from APK assets (no network needed)")
+            true
+        } catch (e: Exception) {
+            PLog.w(TAG, "Cannot install the bundled depth model", e)
+            false
+        } finally {
+            part.deleteIfExistsOrLog()
         }
     }
 
@@ -445,7 +524,7 @@ object DepthModelManager {
         }
         val da3 = DepthModel.DEPTH_ANYTHING_V3
         val installed = modelFile(context, da3)
-        if (installed.exists() && !hasModelHeader(installed, da3)) {
+        if (installed.exists() && !hasModelHeader(installed, variantForFile(installed, da3))) {
             PLog.d(TAG, "Removing a depth model that is not the official model")
             installed.deleteIfExistsOrLog()
         }
@@ -472,7 +551,9 @@ object DepthModelManager {
         try {
             if (marker.isFile && marker.readText() == modelId) return
             val removed = GalleryManager.removeDepthCaches(context) { file ->
-                DepthModel.builtIns.none { RelativeDepthMapFile.isFromModel(file, it.modelId) }
+                (DepthModel.builtIns + DepthModel.DEPTH_ANYTHING_V2_BUNDLED).none {
+                    RelativeDepthMapFile.isFromModel(file, it.modelId)
+                }
             }
             marker.writeText(modelId)
             PLog.d(TAG, "Removed $removed depth caches of former depth models")
@@ -494,8 +575,41 @@ object DepthModelManager {
             val path = when (model) {
                 DepthModel.DEPTH_ANYTHING_V3 -> DEPTH_ANYTHING_V3_PATH
                 DepthModel.APPLE_DEPTH_PRO_2 -> DEPTH_PRO_2_PATH
+                // The bundled V2 fallback is never downloaded.
+                DepthModel.DEPTH_ANYTHING_V2_BUNDLED -> return
             }
-            downloadModel(source.url(path), modelPartFile, model, installation)
+            // Automatic host failover (huggingface.co -> hf-mirror.com) with retries per host;
+            // each attempt restarts the download from scratch.
+            val sources = buildList {
+                add(source)
+                add(if (source == HfModelSource.HUGGING_FACE) HfModelSource.HF_MIRROR else HfModelSource.HUGGING_FACE)
+            }.distinct()
+            var downloaded = false
+            var lastError: IOException? = null
+            download@ for (attemptSource in sources) {
+                repeat(DOWNLOAD_ATTEMPTS_PER_HOST) { attempt ->
+                    try {
+                        modelPartFile.deleteIfExistsOrThrow()
+                        downloadModel(attemptSource.url(path), modelPartFile, model, installation)
+                        downloaded = true
+                        if (attemptSource != source) {
+                            HfModelSource.remember(context, attemptSource)
+                            PLog.i(TAG, "Depth model download succeeded via failover host ${attemptSource.host}")
+                        }
+                        return@download
+                    } catch (e: IOException) {
+                        lastError = e
+                        PLog.w(
+                            TAG,
+                            "Depth model download attempt failed (host=${attemptSource.host}, attempt=${attempt + 1})",
+                            e,
+                        )
+                    }
+                }
+            }
+            if (!downloaded) {
+                throw lastError ?: IOException("Depth model download failed")
+            }
             installation.mutableState.value = DepthModelDownloadState.Downloading(
                 progress = 1f,
                 isInstalling = true
@@ -505,6 +619,7 @@ object DepthModelManager {
             synchronized(installation.verificationLock) {
                 installAtomically(modelPartFile, destination)
                 installation.verifiedStamp = destination.length() to destination.lastModified()
+                installedVariant[model] = model
                 installation.revision++
             }
             PLog.d(TAG, "Depth model $model installed: ${destination.absolutePath}")
@@ -628,6 +743,7 @@ object DepthModelManager {
 
     private fun modelDirectory(context: Context, model: DepthModel.Estimator): File = when (model) {
         DepthModel.DEPTH_ANYTHING_V3 -> File(context.filesDir, MODEL_DIRECTORY)
+        DepthModel.DEPTH_ANYTHING_V2_BUNDLED -> File(context.filesDir, MODEL_DIRECTORY)
         DepthModel.APPLE_DEPTH_PRO_2 -> File(context.filesDir, DEPTH_PRO_2_DIRECTORY)
         is DepthModel.Imported -> File(importedModelRoot(context), model.cacheKey)
     }

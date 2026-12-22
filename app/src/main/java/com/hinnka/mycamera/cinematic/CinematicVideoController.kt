@@ -9,6 +9,7 @@ import com.hinnka.mycamera.ml.DepthModel
 import com.hinnka.mycamera.ml.DepthModelDownloadState
 import com.hinnka.mycamera.ml.DepthModelManager
 import com.hinnka.mycamera.ml.HfModelSource
+import com.hinnka.mycamera.utils.PLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -103,6 +104,30 @@ class CinematicVideoController(
     /** True when the recorder should build its cinematic pass for a new recording. */
     val canRecord: Boolean
         get() = enabled && (hardwareReader != null || modelState is DepthModelDownloadState.Ready)
+
+    private var silentRecordBlockedLogged = false
+
+    /**
+     * Called when recording starts. If bokeh is enabled but cannot be recorded (model not
+     * ready and no hardware depth), surface the reason once instead of silently recording
+     * without the effect.
+     */
+    fun onRecordingStarted() {
+        if (enabled && !canRecord) {
+            if (!silentRecordBlockedLogged) {
+                silentRecordBlockedLogged = true
+                PLog.w(
+                    TAG,
+                    "Cinematic recording started without bokeh: model not ready " +
+                        "(state=$modelState, hardwareDepth=${hardwareReader != null})"
+                )
+                // Reuse the existing "model needed" channel so the user sees why.
+                showModelDialog = true
+            }
+        } else {
+            silentRecordBlockedLogged = false
+        }
+    }
 
     fun updateEnabled(value: Boolean) {
         baseEnabled = if (forcedOn) true else value
@@ -244,5 +269,6 @@ class CinematicVideoController(
         const val BLADES = 0
         const val HIGHLIGHT = 0.6f
         const val SAMPLES = 48
+        private const val TAG = "CinematicVideo"
     }
 }

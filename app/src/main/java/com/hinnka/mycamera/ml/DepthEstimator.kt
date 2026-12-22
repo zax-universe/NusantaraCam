@@ -22,6 +22,8 @@ import kotlin.math.roundToInt
 class DepthEstimator(context: Context, private val model: DepthModel.Estimator = DepthModel.DEPTH_ANYTHING_V3) {
     private var cpuInterpreter: Interpreter? = null
     private var gpuModel: LiteRtGpuModel? = null
+    /** The built-in variant actually installed at the model path (DA3 download or bundled V2). */
+    private var variant: DepthModel = model
     private var verifiedModelFile: File? = null
     private var modelBuffer: MappedByteBuffer? = null
     private lateinit var contract: DepthModelContract
@@ -36,6 +38,7 @@ class DepthEstimator(context: Context, private val model: DepthModel.Estimator =
                 DepthModelManager.requireVerifiedModelFile(context, model)
             }
             verifiedModelFile = modelFile
+            variant = DepthModelManager.activeVariant(model)
             val verifiedAt = SystemClock.elapsedRealtime()
             contract = when (model) {
                 DepthModel.APPLE_DEPTH_PRO_2 -> depthPro2Contract
@@ -80,6 +83,7 @@ class DepthEstimator(context: Context, private val model: DepthModel.Estimator =
         }
         val cacheName = when (model) {
             DepthModel.DEPTH_ANYTHING_V3 -> "depth_fp16"
+            DepthModel.DEPTH_ANYTHING_V2_BUNDLED -> "depth_v2_fp32"
             DepthModel.APPLE_DEPTH_PRO_2 -> "depth_pro_2_fp32"
             is DepthModel.Imported -> "depth_import_fp32"
         }
@@ -148,7 +152,9 @@ class DepthEstimator(context: Context, private val model: DepthModel.Estimator =
         return try {
             val input = floatInput(readModelInputPixels(inputBitmap, rotate))
             val raw = runGpu(input) ?: runCpu(input)
-            val disparity = when (model.outputType) {
+            // Bundled Depth Anything V2 already outputs relative inverse depth (higher =
+            // closer); DA3 outputs metric-ish depth that needs the reciprocal.
+            val disparity = when (variant.outputType) {
                 DepthOutputType.DEPTH -> depthToDisparity(raw)
                 DepthOutputType.INVERSE_DEPTH -> raw
             }
@@ -189,8 +195,9 @@ class DepthEstimator(context: Context, private val model: DepthModel.Estimator =
             if (value > max) max = value
         }
         val valid = when {
-            model == DepthModel.DEPTH_ANYTHING_V3 -> finite && max > min
-            model.outputType == DepthOutputType.DEPTH -> finite && min > 0f
+            variant == DepthModel.DEPTH_ANYTHING_V3 || variant == DepthModel.DEPTH_ANYTHING_V2_BUNDLED ->
+                finite && max > min
+            variant.outputType == DepthOutputType.DEPTH -> finite && min > 0f
             else -> finite && min >= 0f
         }
         if (valid) return output

@@ -771,6 +771,7 @@ object GalleryManager {
         getPhotoDir(context, photoId),
         when (model) {
             DepthModel.DEPTH_ANYTHING_V3 -> DEPTH_CACHE_FILE
+            DepthModel.DEPTH_ANYTHING_V2_BUNDLED -> DEPTH_CACHE_FILE
             DepthModel.APPLE_DEPTH_PRO_2 -> DEPTH_PRO_2_CACHE_FILE
             is DepthModel.Imported -> "depthmap-imported-${model.cacheKey}.phdp"
         },
@@ -798,6 +799,7 @@ object GalleryManager {
     private fun getBokehFile(context: Context, photoId: String, depthModel: DepthModel): File {
         val name = when (depthModel) {
             DepthModel.DEPTH_ANYTHING_V3 -> BOKEH_FILE
+            DepthModel.DEPTH_ANYTHING_V2_BUNDLED -> BOKEH_FILE
             DepthModel.APPLE_DEPTH_PRO_2 -> DEPTH_PRO_BOKEH_FILE
             DepthModel.PORTRAIT_MATTE -> PORTRAIT_BOKEH_FILE
             is DepthModel.Imported -> "$IMPORTED_BOKEH_PREFIX${depthModel.cacheKey}.jpg"
@@ -811,6 +813,7 @@ object GalleryManager {
             else getExternalEditBokehDirectory(context, photoId)
         val name = when (depthModel) {
             DepthModel.DEPTH_ANYTHING_V3 -> EDIT_BOKEH_FILE
+            DepthModel.DEPTH_ANYTHING_V2_BUNDLED -> EDIT_BOKEH_FILE
             DepthModel.APPLE_DEPTH_PRO_2 -> EDIT_DEPTH_PRO_BOKEH_FILE
             DepthModel.PORTRAIT_MATTE -> EDIT_PORTRAIT_BOKEH_FILE
             is DepthModel.Imported -> "$IMPORTED_EDIT_BOKEH_PREFIX${depthModel.cacheKey}.jpg"

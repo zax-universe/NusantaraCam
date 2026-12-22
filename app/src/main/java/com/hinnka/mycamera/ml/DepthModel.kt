@@ -49,6 +49,18 @@ sealed class DepthModel {
         DepthOutputType.INVERSE_DEPTH,
     )
 
+    /**
+     * Depth Anything V2 Small bundled in the APK assets (relative inverse depth, higher =
+     * closer). Installed offline as a fallback when the downloadable DA3 model is missing;
+     * never exposed in the download UI.
+     */
+    object DEPTH_ANYTHING_V2_BUNDLED : BuiltIn(
+        "DEPTH_ANYTHING_V2_BUNDLED",
+        48_592_192L,
+        "b855e596fd26475e12c9c5f836413d40a1d3fce0fdfd3ef47674fd4e474b0c22",
+        DepthOutputType.INVERSE_DEPTH,
+    )
+
     class Imported internal constructor(
         override val sha256: String,
         override val outputType: DepthOutputType,

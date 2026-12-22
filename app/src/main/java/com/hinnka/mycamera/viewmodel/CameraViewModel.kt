@@ -3375,6 +3375,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 ] ?: 0
                 cameraController.cinematicRecordSource =
                     cinematicVideo.takeIf { it.canRecord }?.recordSource
+                // Surface (once) when CINEMATIC recording would silently lose bokeh.
+                cinematicVideo.onRecordingStarted()
                 cameraController.startVideoRecording(
                     creativeLutConfig = look.config.takeIf { currentState.lutEnabled },
                     creativeRecipeParams = look.recipe,

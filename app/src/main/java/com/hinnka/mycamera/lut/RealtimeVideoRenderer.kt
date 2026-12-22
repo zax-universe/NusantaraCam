@@ -113,6 +113,8 @@ class RealtimeVideoRenderer(
     private var cinematicDropToPassthrough = false
     private var cinematicGyroTracker: com.hinnka.mycamera.cinematic.CinematicGyroTracker? = null
     private var cinematicGyroActive = false
+    private var cinematicGyroNullFrames = 0
+    private var cinematicGyroNullLogged = false
     private var cinematicLastFrameTsNs: Long = 0L
     private var cinematicLastStatsLogMs: Long = 0L
     private var cinematicEngineMsAccum: Double = 0.0
@@ -250,39 +252,70 @@ class RealtimeVideoRenderer(
             }
             updateCameraTransformGeometry(mgcEisPresentationTransform.matrix)
             if (cinematicStabilizer != null && cinematicConfig != null) {
-                val cap = com.hinnka.mycamera.cinematic.detectGpuCapability()
-                val cfg = cinematicConfig.copy(tier = cap.tier)
-                val longEdge = cfg.analysisLongEdge
-                val srcW = cameraInputSize.width
-                val srcH = cameraInputSize.height
-                val scale = minOf(1f, longEdge.toFloat() / maxOf(srcW, srcH).toFloat())
-                val aw = max(64, (srcW * scale).toInt())
-                val ah = max(64, (srcH * scale).toInt())
-                cinematicStabilizer.configure(cfg, aw, ah)
-                cinematicNativeHandle = com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeCreate(aw, ah)
-                cinematicConfigured = cinematicNativeHandle != 0L
-                if (cinematicConfigured) {
-                    com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeConfigure(
-                        cinematicNativeHandle,
-                        cfg.maxCropFraction,
-                        cfg.strength.value,
-                        cfg.deadbandPx,
-                        cfg.smoothingAlpha,
-                        cfg.lookaheadFrames,
-                    )
-                }
-                // Gyro fusion (MEDIUM+FULL only) - separate tracker, cinematic-only.
-                if (cinematicConfigured && cfg.gyroFusionEnabled) {
-                    val tracker = com.hinnka.mycamera.cinematic.CinematicGyroTracker(appContext)
-                    cinematicGyroActive = tracker.start()
-                    cinematicGyroTracker = if (cinematicGyroActive) tracker else {
-                        tracker.stop(); null
+                try {
+                    val cap = com.hinnka.mycamera.cinematic.detectGpuCapability()
+                    // Tier is a perf budget only (analysis size, smoothing, lookahead budget);
+                    // it must not gate gyro fusion (BUG: unmatched GL_RENDERER strings fall
+                    // through to LIGHT and silently disabled gyro on capable devices).
+                    val cfg = cinematicConfig.copy(tier = cap.tier)
+                    val longEdge = cfg.analysisLongEdge
+                    val srcW = cameraInputSize.width
+                    val srcH = cameraInputSize.height
+                    val scale = minOf(1f, longEdge.toFloat() / maxOf(srcW, srcH).toFloat())
+                    val aw = max(64, (srcW * scale).toInt())
+                    val ah = max(64, (srcH * scale).toInt())
+                    cinematicStabilizer.configure(cfg, aw, ah)
+                    cinematicNativeHandle = com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeCreate(aw, ah)
+                    cinematicConfigured = cinematicNativeHandle != 0L
+                    if (cinematicConfigured) {
+                        com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeConfigure(
+                            cinematicNativeHandle,
+                            cfg.maxCropFraction,
+                            cfg.strength.value,
+                            cfg.deadbandPx,
+                            cfg.smoothingAlpha,
+                            cfg.lookaheadFrames,
+                        )
                     }
-                }
-                PLog.i(TAG, "Cinematic engine init: tier=${cap.tier} gpu=${cap.renderer} analysis=${aw}x${ah} strength=${cfg.strength} native=$cinematicConfigured gyro=${cinematicGyroActive} lookahead=${cfg.lookaheadFrames} horizon=${cfg.horizonMode}")
-                if (!cinematicConfigured) {
-                    PLog.w(TAG, "Cinematic native unavailable, passthrough")
+                    // Gyro fusion: start whenever the engine is configured and sensors exist,
+                    // independent of the GPU tier.
+                    if (cinematicConfigured) {
+                        val tracker = com.hinnka.mycamera.cinematic.CinematicGyroTracker(
+                            appContext, sensorOrientationDegrees,
+                        )
+                        if (tracker.isAvailable) {
+                            cinematicGyroActive = tracker.start()
+                            cinematicGyroTracker = if (cinematicGyroActive) tracker else {
+                                tracker.stop(); null
+                            }
+                            if (!cinematicGyroActive) {
+                                PLog.w(TAG, "Cinematic gyro tracker failed to start (sensor registration failed)")
+                            }
+                        } else {
+                            cinematicGyroTracker = null
+                            PLog.w(TAG, "Cinematic gyro tracker unavailable: no rotation vector / gyroscope sensor")
+                        }
+                    }
+                    PLog.i(TAG, "Cinematic engine init: tier=${cap.tier} gpu=${cap.renderer} analysis=${aw}x${ah} strength=${cfg.strength} native=$cinematicConfigured gyro=${cinematicGyroActive} lookahead=${cfg.lookaheadFrames} horizon=${cfg.horizonMode}")
+                    if (!cinematicConfigured) {
+                        PLog.w(TAG, "Cinematic native unavailable, passthrough")
+                        cinematicDropToPassthrough = true
+                    }
+                } catch (e: Throwable) {
+                    PLog.e(TAG, "Cinematic engine init failed, passthrough", e)
                     cinematicDropToPassthrough = true
+                    cinematicConfigured = false
+                    cinematicNativeHandle = 0L
+                    cinematicGyroTracker?.stop()
+                    cinematicGyroTracker = null
+                    cinematicGyroActive = false
+                } finally {
+                    // Never leak the gyro HandlerThread if init bailed out after starting it.
+                    if (!cinematicConfigured) {
+                        cinematicGyroTracker?.stop()
+                        cinematicGyroTracker = null
+                        cinematicGyroActive = false
+                    }
                 }
             }
         }
@@ -594,16 +627,26 @@ class RealtimeVideoRenderer(
             val gyro = cinematicGyroTracker
             val ts = image.timestamp
             if (gyro != null && cinematicGyroActive) {
+                // Self-calibrate camera frame ts -> sensor (elapsedRealtimeNanos) base, then
+                // query the rotation-vector ring in the sensor time base.
+                gyro.noteCameraFrameTimestamp(ts)
                 val prev = cinematicLastFrameTsNs
                 cinematicLastFrameTsNs = ts
                 if (prev > 0L && ts > prev) {
-                    val qRel = gyro.relativeRotation(prev, ts)
+                    val qRel = gyro.relativeRotation(gyro.toSensorTimeBase(prev), gyro.toSensorTimeBase(ts))
                     if (qRel != null) {
-                        val (pitch, yaw) = com.hinnka.mycamera.cinematic.CinematicGyroTracker.quatToPitchYaw(qRel)
-                        val roll = com.hinnka.mycamera.cinematic.CinematicGyroTracker.quatToRotationZ(qRel)
+                        val (roll, pitch, yaw) = com.hinnka.mycamera.cinematic.CinematicGyroTracker.screenEulerAngles(
+                            qRel, gyro.sensorOrientationDegrees,
+                        )
                         com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeSetGyroDelta(handle, roll, pitch, yaw, 1.0f)
+                        cinematicGyroNullFrames = 0
                     } else {
                         com.hinnka.mycamera.cinematic.CinematicNativeBridge.nativeSetGyroDelta(handle, 0f, 0f, 0f, 0f)
+                        cinematicGyroNullFrames++
+                        if (cinematicGyroNullFrames >= 30 && !cinematicGyroNullLogged) {
+                            cinematicGyroNullLogged = true
+                            PLog.w(TAG, "Cinematic gyro: no rotation-vector match for ${cinematicGyroNullFrames} consecutive frames (rotVec seen=${gyro.hasRotationVector}, tsOffsetNs=${gyro.timestampOffsetEstimateNs}) — gyro fusion inert")
+                        }
                     }
                 }
                 // Horizon lock
