@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">深度镜头</string>
     <string name="cinematic_video_focus_auto">自动对焦 · 主体</string>
     <string name="cinematic_video_focus_locked">对焦已锁定 · 点按解除</string>
+    <string name="cinematic_stabilization_toggle">电影防抖</string>
 </resources>

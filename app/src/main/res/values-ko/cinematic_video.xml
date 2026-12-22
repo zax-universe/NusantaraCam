@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">심도 렌즈</string>
     <string name="cinematic_video_focus_auto">자동 초점 · 피사체</string>
     <string name="cinematic_video_focus_locked">초점 고정됨 · 탭하여 해제</string>
+    <string name="cinematic_stabilization_toggle">시네마 흔들림 보정</string>
 </resources>

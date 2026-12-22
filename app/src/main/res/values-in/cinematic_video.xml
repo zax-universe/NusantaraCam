@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">Lensa kedalaman</string>
     <string name="cinematic_video_focus_auto">Fokus otomatis · subjek</string>
     <string name="cinematic_video_focus_locked">Fokus terkunci · ketuk untuk lepas</string>
+    <string name="cinematic_stabilization_toggle">Stabilisasi sinematik</string>
 </resources>

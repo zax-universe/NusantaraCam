@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">เลนส์ความลึก</string>
     <string name="cinematic_video_focus_auto">โฟกัสอัตโนมัติ · วัตถุ</string>
     <string name="cinematic_video_focus_locked">ล็อกโฟกัสแล้ว · แตะเพื่อปลด</string>
+    <string name="cinematic_stabilization_toggle">เสถียรภาพแบบซิเนมาติก</string>
 </resources>

@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">Объектив глубины</string>
     <string name="cinematic_video_focus_auto">Автофокус · объект</string>
     <string name="cinematic_video_focus_locked">Фокус зафиксирован · нажмите, чтобы снять</string>
+    <string name="cinematic_stabilization_toggle">Кинематографическая стабилизация</string>
 </resources>

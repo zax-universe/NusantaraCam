@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">Lente de profundidad</string>
     <string name="cinematic_video_focus_auto">Enfoque automático · sujeto</string>
     <string name="cinematic_video_focus_locked">Enfoque fijado · toca para soltar</string>
+    <string name="cinematic_stabilization_toggle">Estabilización cinematográfica</string>
 </resources>

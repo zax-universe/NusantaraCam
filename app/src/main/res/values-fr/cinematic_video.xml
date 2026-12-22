@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">Objectif de profondeur</string>
     <string name="cinematic_video_focus_auto">Mise au point auto · sujet</string>
     <string name="cinematic_video_focus_locked">Mise au point verrouillée · touchez pour libérer</string>
+    <string name="cinematic_stabilization_toggle">Stabilisation cinématique</string>
 </resources>

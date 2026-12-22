@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">Depth lens</string>
     <string name="cinematic_video_focus_auto">Auto focus · subject</string>
     <string name="cinematic_video_focus_locked">Focus locked · tap to release</string>
+    <string name="cinematic_stabilization_toggle">Cinematic stabilization</string>
 </resources>

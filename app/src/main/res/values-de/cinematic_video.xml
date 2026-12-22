@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">Tiefenobjektiv</string>
     <string name="cinematic_video_focus_auto">Autofokus · Motiv</string>
     <string name="cinematic_video_focus_locked">Fokus gesperrt · Tippen zum Lösen</string>
+    <string name="cinematic_stabilization_toggle">Cinematic-Stabilisierung</string>
 </resources>

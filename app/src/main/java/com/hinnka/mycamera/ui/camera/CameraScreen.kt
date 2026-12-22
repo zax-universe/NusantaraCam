@@ -450,8 +450,8 @@ fun CameraScreen(
     }
     var isVirtualApertureExpanded by remember(state.captureMode) { mutableStateOf(false) }
     val cinematicVideo: CinematicVideoController = viewModel.cinematicVideo
-    val showCinematicVideo =
-        state.captureMode == CaptureMode.VIDEO || state.captureMode == CaptureMode.CINEMATIC
+    // Chip bokeh sinematik hanya di mode CINEMATIC — mode VIDEO biasa tetap bersih.
+    val showCinematicVideo = state.captureMode == CaptureMode.CINEMATIC
     val cinematicApertureActive = showCinematicVideo && cinematicVideo.enabled
     val showVirtualApertureIndicator =
         (state.captureMode != CaptureMode.VIDEO && state.isVirtualApertureEnabled) ||

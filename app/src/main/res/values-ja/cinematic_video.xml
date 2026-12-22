@@ -9,4 +9,5 @@
     <string name="cinematic_video_active_hardware">深度レンズ</string>
     <string name="cinematic_video_focus_auto">オートフォーカス · 被写体</string>
     <string name="cinematic_video_focus_locked">フォーカス固定 · タップで解除</string>
+    <string name="cinematic_stabilization_toggle">シネマ手ブレ補正</string>
 </resources>

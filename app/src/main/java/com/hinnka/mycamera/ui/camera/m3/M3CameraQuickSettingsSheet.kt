@@ -550,12 +550,17 @@ private fun M3QuickSettingsSheetContent(
                 if (uiState.cinematicModeActive) {
                     M3QuickTileRow {
                         M3ExpressiveToggleCard(
+                            title = stringResource(R.string.cinematic_stabilization_toggle),
+                            checked = uiState.cinematicStabilizationStrength > 0.01f,
+                            onCheckedChange = { on -> actions.onCinematicStabilizationStrengthChange(if (on) 1f else 0f) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        M3ExpressiveToggleCard(
                             title = stringResource(R.string.cinematic_horizon_lock),
                             checked = uiState.cinematicHorizonLockEnabled,
                             onCheckedChange = actions.onCinematicHorizonLockEnabledChange,
                             modifier = Modifier.weight(1f)
                         )
-                        Box(modifier = Modifier.weight(1f))
                     }
                 }
             }
