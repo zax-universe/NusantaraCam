@@ -587,7 +587,7 @@ object DepthModelManager {
             var downloaded = false
             var lastError: IOException? = null
             download@ for (attemptSource in sources) {
-                repeat(DOWNLOAD_ATTEMPTS_PER_HOST) { attempt ->
+                for (attempt in 1..DOWNLOAD_ATTEMPTS_PER_HOST) {
                     try {
                         modelPartFile.deleteIfExistsOrThrow()
                         downloadModel(attemptSource.url(path), modelPartFile, model, installation)
@@ -596,12 +596,12 @@ object DepthModelManager {
                             HfModelSource.remember(context, attemptSource)
                             PLog.i(TAG, "Depth model download succeeded via failover host ${attemptSource.host}")
                         }
-                        return@download
+                        break
                     } catch (e: IOException) {
                         lastError = e
                         PLog.w(
                             TAG,
-                            "Depth model download attempt failed (host=${attemptSource.host}, attempt=${attempt + 1})",
+                            "Depth model download attempt failed (host=${attemptSource.host}, attempt=$attempt)",
                             e,
                         )
                     }

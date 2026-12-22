@@ -24,6 +24,10 @@ class DepthEstimator(context: Context, private val model: DepthModel.Estimator =
     private var gpuModel: LiteRtGpuModel? = null
     /** The built-in variant actually installed at the model path (DA3 download or bundled V2). */
     private var variant: DepthModel = model
+
+    /** Output semantics of the installed variant; defaults to metric depth. */
+    private val variantOutputType: DepthOutputType
+        get() = (variant as? DepthModel.BuiltIn)?.outputType ?: DepthOutputType.DEPTH
     private var verifiedModelFile: File? = null
     private var modelBuffer: MappedByteBuffer? = null
     private lateinit var contract: DepthModelContract
@@ -154,7 +158,7 @@ class DepthEstimator(context: Context, private val model: DepthModel.Estimator =
             val raw = runGpu(input) ?: runCpu(input)
             // Bundled Depth Anything V2 already outputs relative inverse depth (higher =
             // closer); DA3 outputs metric-ish depth that needs the reciprocal.
-            val disparity = when (variant.outputType) {
+            val disparity = when (variantOutputType) {
                 DepthOutputType.DEPTH -> depthToDisparity(raw)
                 DepthOutputType.INVERSE_DEPTH -> raw
             }
@@ -197,7 +201,7 @@ class DepthEstimator(context: Context, private val model: DepthModel.Estimator =
         val valid = when {
             variant == DepthModel.DEPTH_ANYTHING_V3 || variant == DepthModel.DEPTH_ANYTHING_V2_BUNDLED ->
                 finite && max > min
-            variant.outputType == DepthOutputType.DEPTH -> finite && min > 0f
+            variantOutputType == DepthOutputType.DEPTH -> finite && min > 0f
             else -> finite && min >= 0f
         }
         if (valid) return output
