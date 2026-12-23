@@ -177,6 +177,7 @@ class VideoRecorder(
     private var requestedFps = 30
     private var outputDateTakenMs: Long = 0L
     private var pendingVideoOutput: VideoMediaStoreWriter.PendingVideo? = null
+    private var captureResourcesReleased = false
     private var muxer: MediaMuxer? = null
     private var videoTrackIndex = -1
     private var audioTrackIndex = -1
@@ -293,6 +294,7 @@ class VideoRecorder(
         outputDateTakenMs = System.currentTimeMillis()
         this.errorCallback = onError
         this.finishCallback = onFinished
+        captureResourcesReleased = false
         resetMuxerState()
         isPaused = false
         statsWindowStartMs = 0L
@@ -377,9 +379,16 @@ class VideoRecorder(
                 publishedUri = finalizeOutput()
             } catch (e: Exception) {
                 PLog.e(TAG, "Failed to stop recording cleanly", e)
+            } catch (e: Throwable) {
+                // Errors (OOM etc.) must not escape this coroutine: an uncaught throwable on the
+                // Default dispatcher crashes the whole process exactly when the user stops
+                // recording, and would skip cleanup + the completion callback entirely.
+                PLog.e(TAG, "Fatal error while stopping recording", e)
             } finally {
-                cleanup()
-                completion?.invoke(publishedUri)
+                runCatching { cleanup() }
+                    .onFailure { PLog.e(TAG, "Cleanup after recording failed", it) }
+                runCatching { completion?.invoke(publishedUri) }
+                    .onFailure { PLog.e(TAG, "Recording completion callback failed", it) }
             }
         }
     }
@@ -1316,6 +1325,14 @@ class VideoRecorder(
                     forceStop()
                 }
                 return
+            } catch (e: Throwable) {
+                // An Error escaping this coroutine kills the process mid-recording; degrade to
+                // force-stop so the muxer/encoder teardown still happens.
+                PLog.e(TAG, "Fatal error rendering recording frame", e)
+                if (!stopRequested) {
+                    forceStop()
+                }
+                return
             }
         }
     }
@@ -1747,6 +1764,16 @@ class VideoRecorder(
     }
 
     private suspend fun releaseCaptureResources() {
+        // forceStop() can run concurrently with stopRecording()'s finalize sequence; releasing
+        // codecs/GL resources twice crashes native codec or GL teardown, so make this idempotent.
+        if (captureResourcesReleased) {
+            try {
+                audioRecord?.stop()
+            } catch (_: Exception) {
+            }
+            return
+        }
+        captureResourcesReleased = true
         try {
             audioRecord?.stop()
         } catch (_: Exception) {

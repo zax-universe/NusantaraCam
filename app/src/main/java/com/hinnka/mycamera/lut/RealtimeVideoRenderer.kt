@@ -524,6 +524,7 @@ class RealtimeVideoRenderer(
                     colorTextureId = if (layers.size > 1) finalColorTextureId else intermediateTextureId,
                     colorFramebufferId = if (layers.size > 1) finalColorFboId else intermediateFboId,
                     timestampNs = timestampNs,
+                    cinematicFrameStale = cinematicFrameStale,
                 )
             }
 
@@ -604,7 +605,7 @@ class RealtimeVideoRenderer(
     }
 
     /** 与预览一致的顺序：色彩 -> 柔光 -> Halation -> Bloom -> 颗粒，最后写入编码器 Surface。 */
-    private fun drawPostProcess(colorTextureId: Int, colorFramebufferId: Int, timestampNs: Long) {
+    private fun drawPostProcess(colorTextureId: Int, colorFramebufferId: Int, timestampNs: Long, cinematicFrameStale: Boolean = false) {
         val width = encoderOutputSize.width
         val height = encoderOutputSize.height
         var textureId = colorTextureId
@@ -612,7 +613,12 @@ class RealtimeVideoRenderer(
         // Cinematic bokeh first: later passes (soft light, bloom, grain) then act on the already-blurred background.
         // A null result (no depth yet, or the effect was switched off) simply passes the frame through.
         if (cinematic != null) {
-            cinematicBokehGl.renderToTexture(textureId, width, height, cinematic, ::drawSimpleQuad)?.let { output ->
+            // Frames that arrive while the GL thread is already behind get a capped gather budget
+            // (16 taps) so the pipeline catches up instead of amplifying the stutter.
+            cinematicBokehGl.renderToTexture(
+                textureId, width, height, cinematic, ::drawSimpleQuad,
+                maxSamples = if (cinematicFrameStale) 16 else 64,
+            )?.let { output ->
                 textureId = output.textureId
                 framebufferId = output.framebufferId
             }

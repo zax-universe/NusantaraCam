@@ -9,6 +9,7 @@ import com.hinnka.mycamera.ml.DepthModel
 import com.hinnka.mycamera.ml.DepthModelDownloadState
 import com.hinnka.mycamera.ml.DepthModelManager
 import com.hinnka.mycamera.ml.HfModelSource
+import com.hinnka.mycamera.ml.SharedDepthEstimator
 import com.hinnka.mycamera.utils.PLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +92,11 @@ class CinematicVideoController(
 
     private var persistJob: Job? = null
 
+    /** True once the bundled V2 model file is extracted and usable by the cinematic lanes. */
+    @Volatile
+    private var bundledV2Ready = false
+    private var prewarmModel: DepthModel.Estimator? = null
+
     init {
         scope.launch(Dispatchers.Default) {
             DepthModelManager.observe(appContext, DepthModel.DEPTH_ANYTHING_V3).collect { state ->
@@ -98,22 +104,47 @@ class CinematicVideoController(
                 resolveSource()
             }
         }
+        // The cinematic lanes run the cheap bundled Depth Anything V2 by default, so extract its
+        // asset and prewarm the estimator in the background as soon as the controller exists.
+        // Without this the first inference (asset copy + interpreter init + model hash) happened
+        // only when the first frame needed depth, keeping the chip on "Menyiapkan kedalaman…"
+        // for seconds and stalling the first recorded frames.
+        scope.launch(Dispatchers.Default) {
+            val ready = runCatching {
+                DepthModelManager.ensureBundledV2ForCinematicLanes(appContext)
+            }.getOrElse { error ->
+                PLog.w(TAG, "Bundled V2 depth model preparation failed", error)
+                false
+            }
+            if (ready) {
+                bundledV2Ready = true
+                PLog.i(TAG, "Bundled V2 depth model ready for cinematic lanes")
+            }
+            resolveSource()
+        }
         resolveSource()
     }
+
+    /** True when the model the lanes would actually use is available (bundled V2 by default). */
+    private val aiModelReady: Boolean
+        get() = if (previewLane.forceHighQualityModel) {
+            modelState is DepthModelDownloadState.Ready
+        } else {
+            bundledV2Ready || modelState is DepthModelDownloadState.Ready
+        }
 
     val status: Status
         get() = when {
             !enabled -> Status.OFF
             previewLane.kind == CinematicDepthKind.HARDWARE -> if (depthReady) Status.ACTIVE_HARDWARE else Status.WARMING_UP
+            aiModelReady -> if (depthReady) Status.ACTIVE_AI else Status.WARMING_UP
             modelState is DepthModelDownloadState.Downloading -> Status.DOWNLOADING
-            modelState !is DepthModelDownloadState.Ready -> Status.NEEDS_MODEL
-            !depthReady -> Status.WARMING_UP
-            else -> Status.ACTIVE_AI
+            else -> Status.NEEDS_MODEL
         }
 
     /** True when the recorder should build its cinematic pass for a new recording. */
     val canRecord: Boolean
-        get() = enabled && (hardwareReader != null || modelState is DepthModelDownloadState.Ready)
+        get() = enabled && (hardwareReader != null || aiModelReady)
 
     private var silentRecordBlockedLogged = false
 
@@ -196,6 +227,7 @@ class CinematicVideoController(
     fun setForceHighQualityDepthModel(enabled: Boolean) {
         previewLane.forceHighQualityModel = enabled
         recordLane.forceHighQualityModel = enabled
+        resolveSource()
     }
 
     /** Call when a hardware depth stream was added to the camera session (or removed with null). */
@@ -211,12 +243,38 @@ class CinematicVideoController(
         val kind = when {
             !enabled -> CinematicDepthKind.NONE
             hardwareReader != null && !hardwareStale -> CinematicDepthKind.HARDWARE
-            modelState is DepthModelDownloadState.Ready -> CinematicDepthKind.AI
+            aiModelReady -> CinematicDepthKind.AI
             else -> CinematicDepthKind.NONE
         }
         previewLane.configure(kind)
         recordLane.configure(kind)
         if (kind == CinematicDepthKind.NONE) depthReady = false
+        if (kind == CinematicDepthKind.AI) scheduleDepthPrewarm()
+    }
+
+    /**
+     * Initializes the depth interpreter for the model the lanes will run before any frame needs
+     * it, so warm-up (model load + GPU delegate) does not stall the first recorded frames.
+     */
+    private fun scheduleDepthPrewarm() {
+        val model = DepthModelManager.cinematicLaneModel(previewLane.forceHighQualityModel)
+        if (prewarmModel == model) return
+        prewarmModel = model
+        scope.launch(Dispatchers.Default) {
+            try {
+                if (model == DepthModel.DEPTH_ANYTHING_V2_BUNDLED &&
+                    !DepthModelManager.ensureBundledV2ForCinematicLanes(appContext)
+                ) {
+                    return@launch
+                }
+                if (DepthModelManager.isInstalled(appContext, model)) {
+                    SharedDepthEstimator.prewarm(appContext, model)
+                    PLog.i(TAG, "Cinematic depth model prewarmed: $model")
+                }
+            } catch (e: Exception) {
+                PLog.w(TAG, "Cinematic depth prewarm failed for $model: ${e.message}")
+            }
+        }
     }
 
     private fun schedulePersist() {

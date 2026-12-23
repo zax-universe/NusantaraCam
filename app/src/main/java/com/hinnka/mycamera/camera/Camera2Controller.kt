@@ -8570,8 +8570,15 @@ class Camera2Controller(private val context: Context) {
 
     private fun isGyroEisSelected(state: CameraState): Boolean = when (state.captureMode) {
         CaptureMode.VIDEO -> state.videoConfig.stabilizationMode == VideoStabilizationMode.GYRO
-        CaptureMode.CINEMATIC -> cinematicGyroStabilizer &&
-            state.videoConfig.cinematicStabilizationStrength > 0.01f
+        CaptureMode.CINEMATIC ->
+            // Honor BOTH selectors: the cinematic chip toggle (cinematicGyroStabilizer) and the
+            // pipeline stabilization mode. The video pipeline log reports stabilization=GYRO from
+            // videoConfig, so a user who picked GYRO there expects gyro EIS in CINEMATIC too;
+            // previously only the (default-off) chip toggle was consulted, so the pipeline GYRO
+            // setting was silently ignored and recordings were stabilized by the visual engine
+            // only (bug: "gyro tidak berpengaruh saat rekam cinematic").
+            (cinematicGyroStabilizer || state.videoConfig.stabilizationMode == VideoStabilizationMode.GYRO) &&
+                state.videoConfig.cinematicStabilizationStrength > 0.01f
         else -> false
     }
 
@@ -8751,11 +8758,19 @@ class Camera2Controller(private val context: Context) {
         ) { uri ->
             PLog.i(TAG, "Video saved: $uri")
             val completeRecording = Runnable {
-                _state.value = _state.value.copy(videoRecordingState = VideoRecordingState())
-                if (cameraDevice != null && previewSurface != null) {
-                    createPreviewSession(openGeneration = cameraOpenGeneration)
+                // This runs on the camera HandlerThread: an exception here would kill the
+                // thread and crash the whole process right after the recording finished
+                // (the reported "forceclose saat selesai rekam"). Recover instead.
+                try {
+                    _state.value = _state.value.copy(videoRecordingState = VideoRecordingState())
+                    if (cameraDevice != null && previewSurface != null) {
+                        createPreviewSession(openGeneration = cameraOpenGeneration)
+                    }
+                    onVideoSaved?.invoke(uri)
+                } catch (e: Exception) {
+                    PLog.e(TAG, "Failed to finalize recording state / preview session", e)
+                    _state.value = _state.value.copy(videoRecordingState = VideoRecordingState())
                 }
-                onVideoSaved?.invoke(uri)
             }
             cameraHandler?.post(completeRecording) ?: completeRecording.run()
         }

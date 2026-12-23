@@ -96,6 +96,7 @@ internal class CinematicBokehGl(private val logTag: String) {
         height: Int,
         source: CinematicFrameSource,
         drawQuad: (Int) -> Unit,
+        maxSamples: Int = 64,
     ): HighlightDiffusionOutput? {
         val lane = source.lane
         val now = System.nanoTime()
@@ -121,7 +122,9 @@ internal class CinematicBokehGl(private val logTag: String) {
             check(sourceTextureId != output.texture) { "Source aliases cinematic output" }
 
             val aperture = CinematicOptics.clampAperture(params.aperture)
-            val samples = params.samples.coerceIn(16, 64)
+            // Backpressure mode caps the gather cost: the gather pass is O(samples), and on weak
+            // GPUs running 48 taps on late frames keeps the GL thread behind forever (stutter).
+            val samples = params.samples.coerceIn(16, maxSamples)
 
             pass(prepare, work, drawQuad) {
                 bind(prepare, "uColor", 0, sourceTextureId)
