@@ -412,6 +412,8 @@ internal fun videoStabilizationModeLabel(mode: VideoStabilizationMode): String {
             stringResource(R.string.settings_video_stabilization_mode_ois)
         VideoStabilizationMode.ENHANCED ->
             stringResource(R.string.settings_video_stabilization_mode_enhanced)
+        VideoStabilizationMode.GYRO ->
+            stringResource(R.string.settings_video_stabilization_mode_gyro)
     }
 }
 

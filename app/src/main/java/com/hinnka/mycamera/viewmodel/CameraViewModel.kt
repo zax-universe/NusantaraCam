@@ -701,14 +701,27 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         scope = viewModelScope,
         initialEnabled = userPreferencesRepository.current.cinematicVideoEnabled,
         initialAperture = userPreferencesRepository.current.cinematicVideoAperture,
-    ) { enabled, aperture ->
+        initialStyle = com.hinnka.mycamera.cinematic.CinematicBokehStyle.entries
+            .getOrElse(userPreferencesRepository.current.cinematicBokehStyle) {
+                com.hinnka.mycamera.cinematic.CinematicBokehStyle.ROUND
+            },
+        initialGyroStabilizer = userPreferencesRepository.current.cinematicGyroStabilizer,
+    ) { controller ->
+        val enabled = controller.enabled
+        val aperture = controller.aperture
+        val style = controller.bokehStyle.ordinal
+        val gyro = controller.gyroStabilizer
         userPreferencesRepository.updateAsync {
             cinematicVideoEnabled = enabled
             cinematicVideoAperture = aperture
+            cinematicBokehStyle = style
+            cinematicGyroStabilizer = gyro
         }
     }
 
     init {
+        cameraController.setCinematicGyroStabilizer(cinematicVideo.gyroStabilizer)
+        cinematicVideo.onGyroStabilizerChanged = { cameraController.setCinematicGyroStabilizer(it) }
         // Cinematic depth model choice: cheap bundled V2 by default, DA3 when the user opts in.
         viewModelScope.launch {
             userPreferencesRepository.flow { it.cinematicDepthForceDa3 }.collect { forceDa3 ->
@@ -3384,6 +3397,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 ] ?: 0
                 cameraController.cinematicRecordSource =
                     cinematicVideo.takeIf { it.canRecord }?.recordSource
+                cameraController.setCinematicGyroStabilizer(cinematicVideo.gyroStabilizer)
                 // Surface (once) when CINEMATIC recording would silently lose bokeh.
                 cinematicVideo.onRecordingStarted()
                 cameraController.startVideoRecording(

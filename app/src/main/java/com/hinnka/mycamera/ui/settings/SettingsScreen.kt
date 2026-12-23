@@ -1702,7 +1702,8 @@ fun SettingsScreen(
                     val videoSettingsEnabled = !state.videoRecordingState.isRecording &&
                         !state.videoRecordingState.isProcessing
                     val eisRequiresYuv = userPreferences.videoStabilizationMode ==
-                        VideoStabilizationMode.ENHANCED
+                        VideoStabilizationMode.ENHANCED ||
+                        userPreferences.videoStabilizationMode == VideoStabilizationMode.GYRO
                     val usesYuvInput = userPreferences.effectiveVideoInputMode == VideoInputMode.YUV
                     val videoInputLabels = listOf(
                         VideoInputMode.OES to stringResource(R.string.settings_video_input_oes),
@@ -1726,6 +1727,8 @@ fun SettingsScreen(
                                 stringResource(R.string.settings_video_stabilization_mode_ois)
                             VideoStabilizationMode.ENHANCED ->
                                 stringResource(R.string.settings_video_stabilization_mode_enhanced)
+                            VideoStabilizationMode.GYRO ->
+                                stringResource(R.string.settings_video_stabilization_mode_gyro)
                         }
                     }
                     val selectedStabilizationModeLabel = stabilizationModeLabels

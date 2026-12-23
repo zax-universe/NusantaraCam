@@ -150,7 +150,8 @@ internal class CinematicBokehGl(private val logTag: String) {
                 GLES30.glUniform1i(gather.location("uTilePx"), tilePx)
                 GLES30.glUniform1i(gather.location("uSamples"), samples)
                 GLES30.glUniform1f(gather.location("uHighlight"), params.highlight.coerceIn(0f, 1f))
-                GLES30.glUniform1i(gather.location("uBlades"), params.blades)
+                GLES30.glUniform1i(gather.location("uBlades"), params.style.blades)
+                GLES30.glUniform1i(gather.location("uStyle"), params.style.ordinal)
                 GLES30.glUniform1f(gather.location("uBladeRotation"), 0f)
             }
             pass(smooth, smoothA, drawQuad) {
@@ -168,6 +169,7 @@ internal class CinematicBokehGl(private val logTag: String) {
             pass(composite, output, drawQuad) {
                 bind(composite, "uColor", 0, sourceTextureId)
                 bind(composite, "uBlurred", 1, smoothB.texture)
+                bind(composite, "uWork", 2, work.texture)
             }
             HighlightDiffusionOutput(output.texture, output.framebuffer)
         } catch (failure: IllegalStateException) {

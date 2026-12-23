@@ -64,8 +64,9 @@ internal object CinematicOptics {
     /** CPU reference of the signed circle of confusion computed by the PREPARE shader (px, negative = near). */
     fun signedCocPx(disparity: Float, focusDisparity: Float, fNumber: Float, workLongEdgePx: Int): Float {
         val diff = disparity - focusDisparity
-        val mag = ((kotlin.math.abs(diff) - focusSlab(fNumber)) / DEPTH_SOFT_RANGE).coerceIn(0f, 1f)
-        val coc = cocScalePx(fNumber, workLongEdgePx) * mag
+        val slab = focusSlab(fNumber) * if (diff > 0f) 1.25f else 1f
+        val t = ((kotlin.math.abs(diff) - slab) / DEPTH_SOFT_RANGE).coerceIn(0f, 1f)
+        val coc = cocScalePx(fNumber, workLongEdgePx) * t * t * (3f - 2f * t) * if (diff > 0f) 0.84f else 1f
         return if (diff > 0f) -coc else coc
     }
 }

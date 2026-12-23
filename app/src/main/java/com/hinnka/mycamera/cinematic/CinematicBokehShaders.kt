@@ -73,9 +73,12 @@ internal object CinematicBokehShaders {
             float d = wsum > 1e-4 ? sum / wsum : fetchDepth(clamp(base, ivec2(0), dsz - 1));
 
             float diff = d - uFocusDisparity;               // > 0: nearer than the focus plane
-            float mag = clamp((abs(diff) - uSlab) / max(uDepthSoftRange, 1e-3), 0.0, 1.0);
-            float coc = uCocScale * mag;
-            fragColor = vec4(center, diff > 0.0 ? -coc : coc);
+            // The foreground gets a wider sharp band and a little less blur, so hands and hair stay natural.
+            float slab = diff > 0.0 ? uSlab * 1.25 : uSlab;
+            float mag = smoothstep(slab, slab + max(uDepthSoftRange, 1e-3), abs(diff));
+            float coc = uCocScale * mag * (diff > 0.0 ? 0.84 : 1.0);
+            // Blur in linear light so that bright points keep their energy.
+            fragColor = vec4(pow(center, vec3(2.2)), diff > 0.0 ? -coc : coc);
         }
     """.trimIndent()
 
@@ -128,6 +131,7 @@ internal object CinematicBokehShaders {
         uniform float uHighlight;
         uniform int uBlades;
         uniform float uBladeRotation;
+        uniform int uStyle; // 0 round, 1 swirly (cat eye), 2 anamorphic, 3 polygon
 
         const float GOLDEN = 2.39996323;
         const float PI = 3.14159265;
@@ -155,6 +159,10 @@ internal object CinematicBokehShaders {
             float noise = fract(52.9829189 * fract(dot(vec2(ip), vec2(0.06711056, 0.00583715))));
             float noise2 = fract(sin(dot(vec2(ip), vec2(12.9898, 78.233))) * 43758.5453);
             float ang0 = noise * 2.0 * PI;
+            vec2 fromCentre = vec2(ip) + 0.5 - 0.5 * vec2(uWorkSize);
+            vec2 radial = fromCentre / max(length(fromCentre), 1e-3);
+            vec2 tangent = vec2(-radial.y, radial.x);
+            float edge = clamp(2.0 * length(fromCentre) / length(vec2(uWorkSize)), 0.0, 1.0);
             float N = float(uSamples);
             float k = R * R / N;
 
@@ -176,16 +184,22 @@ internal object CinematicBokehShaders {
                     shape = cos(0.5 * seg) / cos(aa);
                 }
                 vec2 off = vec2(cos(a), sin(a)) * (r * shape);
+                if (uStyle == 1) {
+                    off = radial * (dot(off, radial) * (1.0 - 0.55 * edge))
+                        + tangent * (dot(off, tangent) * (1.0 + 0.15 * edge));
+                } else if (uStyle == 2) {
+                    off.x *= 0.55;
+                }
                 ivec2 sp = clamp(ip + ivec2(floor(off + 0.5)), ivec2(0), uWorkSize - 1);
                 vec4 s = texelFetch(uWork, sp, 0);
                 float sC = s.a;
                 float sR = abs(sC);
                 if (sC > cocC) sR = min(sR, 2.0 * abs(cocC));
-                float dist = length(off);
+                float dist = r; // coverage is tested in the unshaped disc
                 float m = smoothstep(dist - 0.5, dist + 0.5, sR);
                 float area = max(sR, 0.5);
                 area *= area;
-                float boost = 1.0 + uHighlight * 24.0 * smoothstep(0.78, 1.0, luma(s.rgb));
+                float boost = 1.0 + uHighlight * 24.0 * smoothstep(0.55, 1.0, luma(s.rgb));
                 float w0 = m / area;
                 if (sC < -0.5) {
                     nearAcc += s.rgb * (w0 * boost);
@@ -273,11 +287,26 @@ internal object CinematicBokehShaders {
         out vec4 fragColor;
         uniform sampler2D uColor;
         uniform sampler2D uBlurred;
+        uniform sampler2D uWork;
         void main() {
             vec3 sharp = texture(uColor, vTexCoord).rgb;
-            vec4 b = texture(uBlurred, vTexCoord);
+            // Edge-aware upsampling: prefer blurred neighbours whose colour matches this full resolution pixel,
+            // which keeps the outline of a sharp subject free of halos.
+            vec2 texel = 1.0 / vec2(textureSize(uBlurred, 0));
+            vec3 linearSharp = pow(sharp, vec3(2.2));
+            vec4 acc = vec4(0.0);
+            float wsum = 0.0;
+            for (int i = 0; i < 5; i++) {
+                vec2 o = i == 0 ? vec2(0.0) : vec2(i == 1 ? -1.0 : (i == 2 ? 1.0 : 0.0), i == 3 ? -1.0 : (i == 4 ? 1.0 : 0.0));
+                vec2 uv = vTexCoord + o * texel;
+                vec3 diff = sqrt(max(texture(uWork, uv).rgb, 0.0)) - sqrt(linearSharp);
+                float w = (i == 0 ? 1.0 : 0.7) * exp(-dot(diff, diff) * 60.0) + 1e-4;
+                acc += texture(uBlurred, uv) * w;
+                wsum += w;
+            }
+            vec4 b = acc / wsum;
             float a = smoothstep(0.02, 0.35, b.a);
-            fragColor = vec4(mix(sharp, b.rgb, a), 1.0);
+            fragColor = vec4(mix(sharp, pow(max(b.rgb, 0.0), vec3(1.0 / 2.2)), a), 1.0);
         }
     """.trimIndent()
 

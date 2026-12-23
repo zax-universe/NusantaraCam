@@ -101,6 +101,8 @@ fun CameraPreviewGL(
     videoPreviewStabilizationEnabled: Boolean = false,
     videoPreviewStabilizationStrength: Float = 0f,
     videoPreviewStabilizationLookahead: Int = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD,
+    /** Margin of the gyro EIS, shown in the viewfinder so that framing matches the recording. */
+    previewCrop: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val rotationDegrees = OrientationObserver.rotationDegrees
@@ -262,6 +264,11 @@ fun CameraPreviewGL(
 
                         viewWidth = glSurfaceView.width
                         viewHeight = glSurfaceView.height
+                        glSurfaceView.setSourceCrop(
+                            com.hinnka.mycamera.screencapture.PhantomPipCrop(
+                                previewCrop / 2f, previewCrop / 2f, 1f - previewCrop / 2f, 1f - previewCrop / 2f,
+                            )
+                        )
                         glSurfaceView.setSensorOrientation(sensorOrientation)
                         glSurfaceView.setLensFacing(lensFacing)
                         glSurfaceView.setDeviceRotation(rotationDegrees.toInt())

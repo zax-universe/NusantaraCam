@@ -160,6 +160,7 @@ class VideoRecorder(
     private var requestedInputMode = VideoInputMode.OES
     private var requestedEnhancedStabilization = false
     private var requestedCinematic: CinematicFrameSource? = null
+    private var requestedGyroEis: com.hinnka.mycamera.stabilization.gyro.GyroEisConfig? = null
     private var requestedEnhancedStabilizationStrength = DEFAULT_VIDEO_STABILIZATION_STRENGTH
     private var requestedEnhancedStabilizationLookahead = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD
     private var requestedCinematicConfig: com.hinnka.mycamera.cinematic.CinematicEngineConfig? = null
@@ -255,6 +256,7 @@ class VideoRecorder(
         enhancedStabilizationLookahead: Int = DEFAULT_VIDEO_STABILIZATION_LOOKAHEAD,
         cinematicConfig: com.hinnka.mycamera.cinematic.CinematicEngineConfig? = null,
         cinematic: CinematicFrameSource? = null,
+        gyroEis: com.hinnka.mycamera.stabilization.gyro.GyroEisConfig? = null,
         recordingPath: VideoRecordingPath = VideoRecordingPath.DCIM_PHOTON,
         recordingTreeUri: String? = null,
         isFrameOpticallyInverted: (Long) -> Boolean = { false },
@@ -277,7 +279,8 @@ class VideoRecorder(
         requestedCameraTimestampSource = cameraTimestampSource
         requestedSensorOrientationDegrees = sensorOrientationDegrees
         requestedFlipEncodedFrame = flipEncodedFrame
-        requestedInputMode = if (enhancedStabilization) VideoInputMode.YUV else inputMode
+        requestedInputMode = if (enhancedStabilization || gyroEis != null) VideoInputMode.YUV else inputMode
+        requestedGyroEis = gyroEis
         requestedEnhancedStabilization = enhancedStabilization
         requestedCinematic = cinematic
         requestedCinematicConfig = cinematicConfig
@@ -351,6 +354,7 @@ class VideoRecorder(
                 stopAudioRecordJobCleanly()
                 withContext(renderDispatcher) {
                     drainRealtimeFrames()
+                    flushGyroEis()
                     renderer?.pauseStabilization()
                     signalVideoEndOfInputStream()
                 }
@@ -457,6 +461,8 @@ class VideoRecorder(
             cinematicConfig = requestedCinematicConfig,
             isFrameOpticallyInverted = isFrameOpticallyInverted,
             cinematic = requestedCinematic,
+            gyroEis = requestedGyroEis,
+            fps = requestedFps,
         )
         renderer = realtimeRenderer
         realtimeRenderer.initialize(
@@ -1224,6 +1230,15 @@ class VideoRecorder(
                 "Recording timeline established: firstVideoCaptureUs=$firstVideoPresentationTimeUs, " +
                     "initialAvOffsetMs=${audioOffsetMs ?: "pending-audio"}"
             )
+        }
+    }
+
+    /** Writes the frames still held by the gyro EIS lookahead, so the video is not cut short. */
+    private fun flushGyroEis() {
+        val active = renderer ?: return
+        while (true) {
+            val presentationTimeNs = active.drainGyroEisFrame(::mapCameraTimestampToBoottimeNs) ?: return
+            establishTimelineOrigin(presentationTimeNs / 1_000L)
         }
     }
 

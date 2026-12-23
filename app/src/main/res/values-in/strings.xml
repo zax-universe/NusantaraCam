@@ -1643,4 +1643,11 @@
     <string name="cinematic_stabilization_high">Tinggi</string>
     <string name="cinematic_mode_hint">Stabilisasi perangkat lunak aktif</string>
     <string name="cinematic_horizon_lock">Kunci Horizon</string>
+    <string name="settings_video_stabilization_mode_gyro">EIS Gyro</string>
+    <string name="cinematic_bokeh_round">Bokeh: Bulat</string>
+    <string name="cinematic_bokeh_swirly">Bokeh: Swirly</string>
+    <string name="cinematic_bokeh_anamorphic">Bokeh: Anamorfik</string>
+    <string name="cinematic_bokeh_polygon">Bokeh: Poligon</string>
+    <string name="cinematic_stabilizer_visual">Stabilizer: Visual</string>
+    <string name="cinematic_stabilizer_gyro">Stabilizer: Gyro</string>
 </resources>

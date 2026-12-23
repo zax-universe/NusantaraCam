@@ -32,7 +32,9 @@ class CinematicVideoController(
     private val scope: CoroutineScope,
     initialEnabled: Boolean,
     initialAperture: Float,
-    private val persist: (enabled: Boolean, aperture: Float) -> Unit,
+    initialStyle: CinematicBokehStyle,
+    initialGyroStabilizer: Boolean,
+    private val persist: (CinematicVideoController) -> Unit,
 ) {
     enum class FocusMode { AUTO, TAP }
     enum class Status { OFF, NEEDS_MODEL, DOWNLOADING, WARMING_UP, ACTIVE_AI, ACTIVE_HARDWARE }
@@ -56,6 +58,14 @@ class CinematicVideoController(
         get() = baseEnabled || forcedOn
     var aperture by mutableFloatStateOf(CinematicOptics.clampAperture(initialAperture))
         private set
+    var bokehStyle by mutableStateOf(initialStyle)
+        private set
+
+    /** Stabilizer of CINEMATIC recordings: false = visual (image based), true = gyro EIS with lookahead. */
+    var gyroStabilizer by mutableStateOf(initialGyroStabilizer)
+        private set
+    var onGyroStabilizerChanged: ((Boolean) -> Unit)? = null
+
     var focusMode by mutableStateOf(FocusMode.AUTO)
         private set
     var tapPoint by mutableStateOf<Pair<Float, Float>?>(null)
@@ -152,6 +162,17 @@ class CinematicVideoController(
         schedulePersist()
     }
 
+    fun updateBokehStyle(style: CinematicBokehStyle) {
+        bokehStyle = style
+        schedulePersist()
+    }
+
+    fun updateGyroStabilizer(value: Boolean) {
+        gyroStabilizer = value
+        onGyroStabilizerChanged?.invoke(value)
+        schedulePersist()
+    }
+
     /** [nx], [ny] are 0..1 in the displayed frame, origin top-left. */
     fun tapFocus(nx: Float, ny: Float) {
         tapPoint = nx.coerceIn(0f, 1f) to ny.coerceIn(0f, 1f)
@@ -202,7 +223,7 @@ class CinematicVideoController(
         persistJob?.cancel()
         persistJob = scope.launch {
             delay(400) // a slider drag is one write, not hundreds
-            persist(enabled, aperture)
+            persist(this@CinematicVideoController)
         }
     }
 
@@ -251,7 +272,7 @@ class CinematicVideoController(
             return CinematicFrameParams(
                 aperture = aperture,
                 focusDisparity = focus,
-                blades = BLADES,
+                style = bokehStyle,
                 highlight = HIGHLIGHT,
                 samples = SAMPLES,
             )
@@ -275,7 +296,6 @@ class CinematicVideoController(
 
     private companion object {
         const val HARDWARE_STALE_NS = 1_500_000_000L
-        const val BLADES = 0
         const val HIGHLIGHT = 0.6f
         const val SAMPLES = 48
         private const val TAG = "CinematicVideo"

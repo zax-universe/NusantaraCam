@@ -15,7 +15,8 @@ enum class VideoStabilizationMode(val displayName: String) {
     OFF("OFF"),
     EIS("EIS"),
     OIS("OIS"),
-    ENHANCED("EIS+")
+    ENHANCED("EIS+"),
+    GYRO("EIS Gyro")
 }
 
 enum class CaptureMode(val isAvailable: Boolean = true) {

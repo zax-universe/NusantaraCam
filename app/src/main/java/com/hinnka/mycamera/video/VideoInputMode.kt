@@ -7,7 +7,7 @@ enum class VideoInputMode {
     YUV;
 
     fun withStabilization(mode: VideoStabilizationMode): VideoInputMode =
-        if (mode == VideoStabilizationMode.ENHANCED) YUV else this
+        if (mode == VideoStabilizationMode.ENHANCED || mode == VideoStabilizationMode.GYRO) YUV else this
 
     fun resolveNoiseReduction(level: Int): Int =
         if (this == YUV && level == NoiseReductionLevel.HIGH_QUALITY) NoiseReductionLevel.FAST

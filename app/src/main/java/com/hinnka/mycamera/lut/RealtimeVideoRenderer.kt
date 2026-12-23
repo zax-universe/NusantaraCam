@@ -63,6 +63,8 @@ class RealtimeVideoRenderer(
     private val cinematicConfig: com.hinnka.mycamera.cinematic.CinematicEngineConfig? = null,
     private val isFrameOpticallyInverted: (Long) -> Boolean,
     private val cinematic: CinematicFrameSource? = null,
+    gyroEis: com.hinnka.mycamera.stabilization.gyro.GyroEisConfig? = null,
+    fps: Int = 30,
 ) {
     companion object {
         private const val TAG = "RealtimeVideoRenderer"
@@ -145,6 +147,10 @@ class RealtimeVideoRenderer(
     private val softLightEnabled = softLightAmount > 0.001f
     private val highlightDiffusionEnabled = bloomAmount > 0.001f || redHalationAmount > 0.001f
     private val cinematicBokehGl = CinematicBokehGl(TAG)
+    private val gyroEisRenderer = gyroEis?.let {
+        com.hinnka.mycamera.stabilization.gyro.GyroEisRenderer(context, it, fps, TAG, isFrameOpticallyInverted)
+    }
+    private var drainingGyroEis = false
     private val cinematicEnabled = cinematic != null
     private val postProcessEnabled: Boolean
         get() = cinematicEnabled || softLightEnabled || highlightDiffusionEnabled || finalFilmGrainEnabled
@@ -325,6 +331,7 @@ class RealtimeVideoRenderer(
                 onFrameAvailable = onFrameAvailable,
             )
         }
+        gyroEisRenderer?.let { check(it.start()) { "Cannot start the gyroscope for EIS" } }
         initialized = true
         PLog.i(
             TAG,
@@ -362,6 +369,17 @@ class RealtimeVideoRenderer(
         }
     }
 
+    /** Emits one frame still waiting in the gyro EIS lookahead; null when none is left. */
+    fun drainGyroEisFrame(mapPresentationTimeNs: (cameraTimestampNs: Long) -> Long): Long? {
+        if (gyroEisRenderer == null) return null
+        drainingGyroEis = true
+        return try {
+            renderLatestFrame(mapPresentationTimeNs)
+        } finally {
+            drainingGyroEis = false
+        }
+    }
+
     private fun renderCurrentFrame(
         mapPresentationTimeNs: (Long) -> Long,
         yuvImage: Image?,
@@ -394,6 +412,11 @@ class RealtimeVideoRenderer(
             val rendered = renderMgcEisFrame(frame) ?: return null
             sourceTextureId = rendered.textureId
             timestampNs = rendered.timestampNs
+        } else if (drainingGyroEis) {
+            val pending = gyroEisRenderer ?: return null
+            val frame = pending.drain() ?: return null
+            sourceTextureId = frame.textureId
+            timestampNs = frame.timestampNs
         } else if (inputMode == VideoInputMode.OES) {
             val surfaceTexture = cameraSurfaceTexture ?: return null
             if (!cameraFramePending.getAndSet(false)) return null
@@ -411,9 +434,19 @@ class RealtimeVideoRenderer(
         } else {
             if (enhancedStabilizationEnabled) return null
             val image = yuvImage ?: return null
-            sourceTextureId = timing.cpu("yuv.total") { previewYuvRenderer.render(image) }
-            if (sourceTextureId == 0) return null
-            timestampNs = image.timestamp
+            val yuvTextureId = timing.cpu("yuv.total") { previewYuvRenderer.render(image) }
+            if (yuvTextureId == 0) return null
+            if (gyroEisRenderer != null) {
+                // Returns an older, stabilized frame; nothing is written while the lookahead fills.
+                val frame = timing.cpu("gyro.eis") {
+                    gyroEisRenderer.submit(yuvTextureId, image.width, image.height, image.timestamp)
+                } ?: return null
+                sourceTextureId = frame.textureId
+                timestampNs = frame.timestampNs
+            } else {
+                sourceTextureId = yuvTextureId
+                timestampNs = image.timestamp
+            }
             var skippedCinematic = false
             if (cinematicStabilizer != null && cinematicConfigured && !cinematicDropToPassthrough) {
                 if (cinematicFrameStale) {
@@ -1541,6 +1574,7 @@ class RealtimeVideoRenderer(
         softLightGl.release()
         highlightDiffusionGl.release()
         cinematicBokehGl.release()
+        gyroEisRenderer?.release()
         mgcEisRenderer.release()
         previewYuvRenderer.release()
         colorProgramCache.release()

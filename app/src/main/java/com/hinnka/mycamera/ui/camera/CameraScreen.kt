@@ -1588,6 +1588,20 @@ fun CameraScreen(
                                 state.videoConfig.enhancedStabilizationStrength,
                             videoPreviewStabilizationLookahead =
                                 state.videoConfig.enhancedStabilizationLookahead,
+                            previewCrop = when {
+                                state.captureMode == CaptureMode.VIDEO &&
+                                    state.videoConfig.stabilizationMode == VideoStabilizationMode.GYRO ->
+                                    com.hinnka.mycamera.stabilization.gyro.GyroEisConfig.cropFor(
+                                        state.videoConfig.enhancedStabilizationStrength
+                                    )
+                                state.captureMode == CaptureMode.CINEMATIC &&
+                                    viewModel.cinematicVideo.gyroStabilizer &&
+                                    state.videoConfig.cinematicStabilizationStrength > 0.01f ->
+                                    com.hinnka.mycamera.stabilization.gyro.GyroEisConfig.cropFor(
+                                        state.videoConfig.cinematicStabilizationStrength
+                                    )
+                                else -> 0f
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                     }

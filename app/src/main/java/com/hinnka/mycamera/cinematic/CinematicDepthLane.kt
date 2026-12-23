@@ -4,9 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.hinnka.mycamera.ml.DepthModel
 import com.hinnka.mycamera.ml.DepthModelManager
-import com.hinnka.mycamera.ml.RelativeDepthMap
 import com.hinnka.mycamera.ml.SharedDepthEstimator
-import com.hinnka.mycamera.processor.DepthBokehSubject
 import com.hinnka.mycamera.utils.PLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,10 +17,17 @@ import kotlin.math.min
 enum class CinematicDepthKind { NONE, AI, HARDWARE }
 
 /** Everything the GL pass needs for one frame. */
+enum class CinematicBokehStyle(val blades: Int) {
+    ROUND(0),
+    SWIRLY(0),
+    ANAMORPHIC(0),
+    POLYGON(7),
+}
+
 data class CinematicFrameParams(
     val aperture: Float,
     val focusDisparity: Float,
-    val blades: Int,
+    val style: CinematicBokehStyle,
     val highlight: Float,
     val samples: Int,
 )
@@ -60,7 +65,9 @@ class CinematicDepthLane(context: Context, private val scope: CoroutineScope, va
 
     private val appContext = context.applicationContext
     private val inFlight = AtomicBoolean(false)
-    private val filter = DepthTemporalFilter(0.55f)
+    private var previousValues: FloatArray? = null
+    private var previousSize = 0
+    private var subject = Float.NaN
     private var bitmap: Bitmap? = null
     private var version = 0L
 
@@ -94,12 +101,17 @@ class CinematicDepthLane(context: Context, private val scope: CoroutineScope, va
         if (kind == newKind) return
         kind = newKind
         latest = null
-        filter.reset()
+        resetHistory()
     }
 
     fun clear() {
         latest = null
-        filter.reset()
+        resetHistory()
+    }
+
+    private fun resetHistory() {
+        previousValues = null
+        subject = Float.NaN
     }
 
     /** GL thread: true when the caller should now capture a small frame and call [submitAiFrame]. */
@@ -138,7 +150,10 @@ class CinematicDepthLane(context: Context, private val scope: CoroutineScope, va
                     PLog.i(TAG, "Cinematic depth lane $name using depth model=$model (forceDa3=${forceHighQualityModel})")
                 }
                 val map = SharedDepthEstimator.estimateDepth(appContext, bmp, model)
-                if (map != null && kind == CinematicDepthKind.AI) publishNormalized(map.values, map.width, map.height, nowNs)
+                if (map != null && kind == CinematicDepthKind.AI) {
+                    val matte = CinematicMatte.refine(argb, w, h, map.values, map.width, map.height)
+                    publishNormalized(matte.values, matte.width, matte.height, nowNs)
+                }
                 val tookNs = System.nanoTime() - started
                 // Adaptive inference interval: if the publish latency (claim -> publish) exceeds
                 // the target interval, grow the interval instead of accumulating a backlog.
@@ -169,11 +184,11 @@ class CinematicDepthLane(context: Context, private val scope: CoroutineScope, va
     }
 
     private fun publishNormalized(raw: FloatArray, w: Int, h: Int, nowNs: Long) {
-        val smoothed = filter.update(raw, w, h)
-        val subject = runCatching {
-            val r = DepthBokehSubject.detect(RelativeDepthMap(w, h, smoothed))
-            (r.minDisparity + r.maxDisparity) * 0.5f
-        }.getOrElse { CinematicFocusMath.centerDisparity(smoothed, w, h) }
+        if (previousSize != w * 10_000 + h) resetHistory()
+        previousSize = w * 10_000 + h
+        val smoothed = CinematicMatte.blendOverTime(previousValues, raw)
+        previousValues = smoothed
+        subject = CinematicMatte.followFocus(subject, CinematicMatte.subjectDisparity(smoothed, w, h))
         version += 1
         lastPublishNs = nowNs
         latest = Frame(version, w, h, smoothed, nowNs, subject)

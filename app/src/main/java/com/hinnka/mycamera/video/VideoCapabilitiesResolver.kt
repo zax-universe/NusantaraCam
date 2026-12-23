@@ -23,6 +23,7 @@ object VideoCapabilitiesResolver {
         characteristics: CameraCharacteristics,
         requestedConfig: VideoConfig,
         algorithmicStabilizationSupported: Boolean = false,
+        gyroStabilizationSupported: Boolean = false,
     ): VideoCapabilitySnapshot {
         // Resolve from one metadata snapshot. Session caches are cleared while reopening,
         // which must not turn a supported user selection into an unsupported capability.
@@ -110,6 +111,9 @@ object VideoCapabilitiesResolver {
         }
         if (enhancedStabilizationAvailable) {
             availableStabilizationModes.add(VideoStabilizationMode.ENHANCED)
+        }
+        if (gyroStabilizationSupported && yuvOutputSizes.isNotEmpty()) {
+            availableStabilizationModes.add(VideoStabilizationMode.GYRO)
         }
         
         val resolvedStabilizationMode = if (availableStabilizationModes.contains(requestedConfig.stabilizationMode)) {

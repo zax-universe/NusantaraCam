@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hinnka.mycamera.R
+import com.hinnka.mycamera.cinematic.CinematicBokehStyle
 import com.hinnka.mycamera.cinematic.CinematicVideoController
 import com.hinnka.mycamera.cinematic.CinematicVideoController.FocusMode
 import com.hinnka.mycamera.cinematic.CinematicVideoController.Status
@@ -81,6 +82,44 @@ internal fun CinematicVideoChip(
         }
 
         if (enabled) {
+            val option = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.45f))
+            val style = controller.bokehStyle
+            Text(
+                text = stringResource(
+                    when (style) {
+                        CinematicBokehStyle.ROUND -> R.string.cinematic_bokeh_round
+                        CinematicBokehStyle.SWIRLY -> R.string.cinematic_bokeh_swirly
+                        CinematicBokehStyle.ANAMORPHIC -> R.string.cinematic_bokeh_anamorphic
+                        CinematicBokehStyle.POLYGON -> R.string.cinematic_bokeh_polygon
+                    }
+                ),
+                color = Color.White,
+                fontSize = 10.sp,
+                modifier = option
+                    .clickable {
+                        val styles = CinematicBokehStyle.entries
+                        controller.updateBokehStyle(styles[(style.ordinal + 1) % styles.size])
+                    }
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+            // Cinematic capture mode offers two stabilizers; video mode picks from its stabilization menu.
+            if (controller.forcedOn) {
+                Text(
+                    text = stringResource(
+                        if (controller.gyroStabilizer) R.string.cinematic_stabilizer_gyro
+                        else R.string.cinematic_stabilizer_visual
+                    ),
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    modifier = option
+                        .clickable(enabled = !isRecording) {
+                            controller.updateGyroStabilizer(!controller.gyroStabilizer)
+                        }
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
             val line: String? = when (status) {
                 Status.NEEDS_MODEL -> stringResource(R.string.cinematic_video_needs_model)
                 Status.DOWNLOADING -> {

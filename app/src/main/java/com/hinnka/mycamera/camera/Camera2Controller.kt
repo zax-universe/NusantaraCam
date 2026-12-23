@@ -3046,6 +3046,7 @@ class Camera2Controller(private val context: Context) {
             characteristics = resolvedCharacteristics,
             requestedConfig = requestedConfig,
             algorithmicStabilizationSupported = cameraSupported && !runtimeUnavailable,
+            gyroStabilizationSupported = com.hinnka.mycamera.stabilization.gyro.GyroEisConfig.isSupported(context),
         )
         val enhancedFallbackMode = if (
             requestedConfig.stabilizationMode == VideoStabilizationMode.ENHANCED &&
@@ -6267,6 +6268,23 @@ class Camera2Controller(private val context: Context) {
                 applyOisDataMode(builder, realtimeStabilizationCoordinator.shouldRequestOisSamples)
                 return
             }
+            if (isGyroEisSelected(state)) {
+                // The gyro EIS must see the raw camera motion: HAL EIS or OIS would be corrected twice.
+                if (isCaptureRequestKeyAvailable(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE.name)) {
+                    builder.set(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF,
+                    )
+                }
+                if (isCaptureRequestKeyAvailable(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE.name)) {
+                    builder.set(
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF,
+                    )
+                }
+                applyOisDataMode(builder, false)
+                return
+            }
             if (state.captureMode.isVideoLike) {
                 val mode = state.videoConfig.stabilizationMode
                 val requestedVideoMode = resolveVideoStabilizationRequestMode(mode)
@@ -6330,6 +6348,7 @@ class Camera2Controller(private val context: Context) {
             }
 
             VideoStabilizationMode.ENHANCED,
+            VideoStabilizationMode.GYRO,
             VideoStabilizationMode.OIS,
             VideoStabilizationMode.OFF -> {
                 CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
@@ -8537,6 +8556,63 @@ class Camera2Controller(private val context: Context) {
         }
     }
 
+    @Volatile
+    private var cinematicGyroStabilizer = false
+
+    fun setCinematicGyroStabilizer(enabled: Boolean) {
+        cinematicGyroStabilizer = enabled
+        cameraHandler?.post {
+            val builder = previewRequestBuilder ?: return@post
+            applyStabilizationSettings(builder, _state.value)
+            updatePreview()
+        }
+    }
+
+    private fun isGyroEisSelected(state: CameraState): Boolean = when (state.captureMode) {
+        CaptureMode.VIDEO -> state.videoConfig.stabilizationMode == VideoStabilizationMode.GYRO
+        CaptureMode.CINEMATIC -> cinematicGyroStabilizer &&
+            state.videoConfig.cinematicStabilizationStrength > 0.01f
+        else -> false
+    }
+
+    private fun createGyroEisConfig(state: CameraState): com.hinnka.mycamera.stabilization.gyro.GyroEisConfig? {
+        if (!isGyroEisSelected(state)) return null
+        // With a physical output stream the optics are those of the physical camera.
+        val characteristics = getCameraCharacteristicsOrNull(currentStabilizationCameraId(), "gyro EIS")
+            ?: return null
+        val focalMm = characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+            ?.firstOrNull() ?: return null
+        val physical = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE) ?: return null
+        val pixels = characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE) ?: return null
+        val active = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return null
+        val pixelsPerMm = pixels.width / physical.width
+        val strength = if (state.captureMode == CaptureMode.CINEMATIC) {
+            state.videoConfig.cinematicStabilizationStrength
+        } else state.videoConfig.enhancedStabilizationStrength
+        return com.hinnka.mycamera.stabilization.gyro.GyroEisConfig(
+            crop = com.hinnka.mycamera.stabilization.gyro.GyroEisConfig.cropFor(strength),
+            sensorOrientation = state.getCurrentCameraInfo()?.sensorOrientation ?: cachedSensorOrientation,
+            frontFacing = isCurrentCameraFrontFacing(),
+            timestampRealtime = characteristics.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) ==
+                CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME,
+            focalPx = { width, height ->
+                // A stream is a centre crop of the zoomed sensor region scaled to its own size. Zoom comes from
+                // the result itself: CONTROL_ZOOM_RATIO, or SCALER_CROP_REGION on devices without it.
+                val result = lastCaptureResult
+                val ratio = result?.get(CaptureResult.CONTROL_ZOOM_RATIO) ?: 1f
+                val region = result?.get(CaptureResult.SCALER_CROP_REGION)
+                val cropZoom = if (region != null && region.width() > 0) {
+                    (active.width().toFloat() / region.width()).coerceAtLeast(1f)
+                } else 1f
+                val lensMm = result?.get(CaptureResult.LENS_FOCAL_LENGTH) ?: focalMm
+                lensMm * pixelsPerMm * ratio * cropZoom *
+                    maxOf(width.toFloat() / active.width(), height.toFloat() / active.height())
+            },
+            exposureNs = { lastCaptureResult?.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 10_000_000L },
+            rollingShutterSkewNs = { lastCaptureResult?.get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW) ?: 0L },
+        )
+    }
+
     fun setCinematicHorizonLockEnabled(enabled: Boolean) {
         _state.update { current ->
             current.copy(videoConfig = current.videoConfig.copy(cinematicHorizonLockEnabled = enabled))
@@ -8613,7 +8689,8 @@ class Camera2Controller(private val context: Context) {
             mirrorX = shouldFlipEncodedFrame &&
                 resolveDedicatedVideoOrientationHintDegrees(orientationOffsetDegrees) % 180 == 0,
         )
-        val cinematicConfig = if (_state.value.captureMode == CaptureMode.CINEMATIC) {
+        val gyroEis = createGyroEisConfig(_state.value)
+        val cinematicConfig = if (_state.value.captureMode == CaptureMode.CINEMATIC && gyroEis == null) {
             val strengthVal = _state.value.videoConfig.cinematicStabilizationStrength
             val strength = when {
                 strengthVal <= 0.01f -> com.hinnka.mycamera.cinematic.CinematicStrength.OFF
@@ -8663,6 +8740,7 @@ class Camera2Controller(private val context: Context) {
             enhancedStabilizationLookahead =
                 _state.value.videoConfig.enhancedStabilizationLookahead,
             cinematicConfig = cinematicConfig,
+            gyroEis = gyroEis,
             cinematic = cinematicSource,
             recordingPath = _state.value.videoConfig.recordingPath,
             recordingTreeUri = _state.value.videoConfig.recordingTreeUri,
